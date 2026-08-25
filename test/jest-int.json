@@ -1,0 +1,22 @@
+{
+  "rootDir": "..",
+  "testRegex": ".int-spec.ts$",
+  "moduleFileExtensions": ["js", "json", "ts"],
+  "extensionsToTreatAsEsm": [".ts"],
+  "transform": {
+    "^.+\\.ts$": [
+      "ts-jest",
+      {
+        "useESM": true,
+        "tsconfig": {
+          "module": "esnext",
+          "moduleResolution": "bundler",
+          "verbatimModuleSyntax": false
+        }
+      }
+    ]
+  },
+  "moduleNameMapper": { "^(\\.{1,2}/.*)\\.js$": "$1" },
+  "testEnvironment": "node",
+  "testTimeout": 60000
+}

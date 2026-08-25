@@ -1,0 +1,228 @@
+import { ValidationPipe } from '@nestjs/common';
+import type { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import { AppModule } from '../src/app.module';
+import { DomainExceptionFilter } from '../src/common/filters/domain-exception.filter';
+import { initTestOrm } from './db.util';
+
+let app: INestApplication;
+let http: any;
+
+const PLAYER = {
+  email: 'e2e@teste.com',
+  password: 'secret123',
+  name: 'Jogador E2E',
+};
+
+async function tokenFor(player = PLAYER): Promise<string> {
+  const { body } = await request(http)
+    .post('/auth/login')
+    .send({ email: player.email, password: player.password })
+    .expect(200);
+
+  return body.accessToken;
+}
+
+beforeAll(async () => {
+  const orm = await initTestOrm();
+  await orm.close(true);
+
+  const moduleRef = await Test.createTestingModule({
+    imports: [AppModule],
+  }).compile();
+
+  app = moduleRef.createNestApplication();
+  app.useGlobalPipes(
+    new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      transform: true,
+    }),
+  );
+  app.useGlobalFilters(new DomainExceptionFilter());
+
+  await app.init();
+  http = app.getHttpServer();
+}, 90_000);
+
+afterAll(async () => {
+  await app?.close();
+});
+
+describe('Fluxo completo (e2e)', () => {
+  it('GET /health responde ok', async () => {
+    const { body } = await request(http).get('/health').expect(200);
+
+    expect(body.status).toBe('ok');
+    expect(body.database).toBe(true);
+  });
+
+  it('registra o jogador e ja cria a carteira zerada', async () => {
+    const { body } = await request(http)
+      .post('/auth/register')
+      .send(PLAYER)
+      .expect(201);
+
+    expect(body.email).toBe(PLAYER.email);
+    expect(body).not.toHaveProperty('passwordHash');
+
+    const token = await tokenFor();
+
+    const wallet = await request(http)
+      .get('/wallet/me')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+
+    expect(wallet.body.balance).toBe(0);
+  });
+
+  it('recusa email duplicado com 409', async () => {
+    await request(http).post('/auth/register').send(PLAYER).expect(409);
+  });
+
+  it('recusa payload invalido com 400', async () => {
+    await request(http)
+      .post('/auth/register')
+      .send({ email: 'nao-e-email', password: '123', name: 'x' })
+      .expect(400);
+  });
+
+  it('login com senha errada devolve 401', async () => {
+    await request(http)
+      .post('/auth/login')
+      .send({ email: PLAYER.email, password: 'senha-errada' })
+      .expect(401);
+  });
+
+  it('rota protegida sem token devolve 401', async () => {
+    await request(http).get('/wallet/me').expect(401);
+  });
+
+  it('depositar duas vezes com a mesma Idempotency-Key credita uma vez so', async () => {
+    const token = await tokenFor();
+
+    await request(http)
+      .post('/wallet/me/deposit')
+      .set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', 'e2e-dep-1')
+      .send({ amount: 10_000 })
+      .expect(201);
+
+    await request(http)
+      .post('/wallet/me/deposit')
+      .set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', 'e2e-dep-1')
+      .send({ amount: 10_000 })
+      .expect(201);
+
+    const { body } = await request(http)
+      .get('/wallet/me')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+
+    expect(body.balance).toBe(10_000);
+  });
+
+  it('apostar, fechar e liquidar move o saldo pelo ledger', async () => {
+    const token = await tokenFor();
+    const auth = { Authorization: `Bearer ${token}` };
+
+    const round = await request(http)
+      .post('/rounds')
+      .set(auth)
+      .send({ payoutMultiplierBps: 20_000 })
+      .expect(201);
+
+    const roundId = round.body.id;
+    expect(round.body.status).toBe('OPEN');
+
+    await request(http)
+      .post(`/rounds/${roundId}/bets`)
+      .set(auth)
+      .send({ amount: 3_000, selection: 'vermelho' })
+      .expect(201);
+
+    const afterBet = await request(http)
+      .get('/wallet/me')
+      .set(auth)
+      .expect(200);
+    expect(afterBet.body.balance).toBe(7_000);
+
+    await request(http)
+      .post(`/rounds/${roundId}/bets`)
+      .set(auth)
+      .send({ amount: 999_999, selection: 'azul' })
+      .expect(409);
+
+    await request(http).post(`/rounds/${roundId}/close`).set(auth).expect(200);
+
+    await request(http)
+      .post(`/rounds/${roundId}/bets`)
+      .set(auth)
+      .send({ amount: 100, selection: 'azul' })
+      .expect(409);
+
+    const settled = await request(http)
+      .post(`/rounds/${roundId}/settle`)
+      .set(auth)
+      .send({ winningSelection: 'vermelho' })
+      .expect(200);
+
+    expect(settled.body.round.status).toBe('SETTLED');
+    expect(settled.body.results).toEqual([
+      expect.objectContaining({ wagered: 3_000, payout: 6_000, won: true }),
+    ]);
+
+    await request(http)
+      .post(`/rounds/${roundId}/settle`)
+      .set(auth)
+      .send({ winningSelection: 'vermelho' })
+      .expect(409);
+
+    const final = await request(http).get('/wallet/me').set(auth).expect(200);
+    expect(final.body.balance).toBe(13_000);
+
+    const ledger = await request(http)
+      .get('/wallet/me/ledger')
+      .set(auth)
+      .expect(200);
+
+    const soma = ledger.body.items.reduce(
+      (total: number, item: { amount: number }) => total + item.amount,
+      0,
+    );
+
+    expect(soma).toBe(13_000);
+    expect(ledger.body.items.map((i: { type: string }) => i.type)).toEqual([
+      'BET_WON',
+      'BET_PLACED',
+      'DEPOSIT',
+    ]);
+  });
+
+  it('GET /players/:id inexistente devolve 404', async () => {
+    const token = await tokenFor();
+
+    await request(http)
+      .get('/players/00000000-0000-4000-8000-000000000000')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(404);
+  });
+
+  it('DELETE /players/:id desativa e devolve 204', async () => {
+    const token = await tokenFor();
+    const auth = { Authorization: `Bearer ${token}` };
+
+    const me = await request(http).get('/players/me').set(auth).expect(200);
+
+    await request(http).delete(`/players/${me.body.id}`).set(auth).expect(204);
+
+    const depois = await request(http)
+      .get(`/players/${me.body.id}`)
+      .set(auth)
+      .expect(200);
+
+    expect(depois.body.active).toBe(false);
+  });
+});
