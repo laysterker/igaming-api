@@ -1,0 +1,13 @@
+# Normaliza tudo para LF no repositorio e no checkout.
+# Sem isso, um clone no Windows pode gravar CRLF em arquivos que rodam dentro
+# de container Linux — e um shebang com \r quebra o script.
+* text=auto eol=lf
+
+*.sh text eol=lf
+Dockerfile text eol=lf
+
+*.png binary
+*.jpg binary
+*.ico binary
+
+package-lock.json linguist-generated=true -diff
