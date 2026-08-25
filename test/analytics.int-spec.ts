@@ -50,11 +50,6 @@ function lancamento(
   return entry;
 }
 
-/**
- * Cenario: 2 jogadores depositam 5000 cada. Rodada 2,00x.
- * Ana aposta 1000 e ganha (payout 2000). Bruno aposta 500 e perde.
- * Apostado 1500, pago 2000, GGR -500.
- */
 async function cenarioBase(quando = new Date()) {
   const em = orm.em.fork() as EntityManager;
 
