@@ -1,0 +1,234 @@
+# igaming-api
+
+[![CI](https://github.com/laysterker/igaming-api/actions/workflows/ci.yml/badge.svg)](https://github.com/laysterker/igaming-api/actions/workflows/ci.yml)
+
+API de um jogo multiplayer com carteira de fichas virtuais. Sem dinheiro real.
+
+A parte que importa aqui não é o CRUD. É manter o saldo correto quando duas
+apostas chegam no mesmo milissegundo, não debitar duas vezes quando o cliente
+repete um request que deu timeout, e deixar um rastro contábil que aguente
+auditoria. O resto existe para dar contexto a isso.
+
+**Stack:** NestJS 11 · TypeScript · MikroORM 7 · PostgreSQL 16 · Socket.IO ·
+SNS/SQS via LocalStack · Docker
+
+## Rodando
+
+```bash
+cp .env.example .env
+# gere o JWT_SECRET: openssl rand -hex 48
+docker compose up -d --build
+curl localhost:3000/health
+```
+
+Sobe quatro containers:
+
+```
+api           :3000   HTTP + WebSocket
+leaderboard   :3001   worker SQS e leitura do placar
+dbigaming     :5433   PostgreSQL 16
+localstack    :4566   SNS + SQS
+```
+
+O serviço `migrator` aplica as migrations e encerra. A API e o worker esperam ele
+sair com código 0 antes de subir (`depends_on: service_completed_successfully`),
+então nunca iniciam contra um schema desatualizado.
+
+Para desenvolver com a API no host e só a infra em container:
+
+```bash
+docker compose up -d dbigaming localstack
+npm ci
+npm run migration:up
+npm run start:dev          # API    :3000
+npm run start:worker:dev   # worker :3001
+```
+
+No host o banco está em `localhost:5433`; dentro da rede do compose, em
+`dbigaming:5432`. As variáveis são sobrescritas por serviço no
+`docker-compose.yml`.
+
+O `.env` é validado no boot (`src/config/env.validation.ts`). Variável faltando
+ou `JWT_SECRET` com menos de 32 caracteres derruba a aplicação na largada, em vez
+de falhar no meio de um request.
+
+## Fluxo de uma aposta
+
+```
+POST /rounds/:id/bets
+  └─ BEGIN
+     ├─ carrega a rodada e checa se aceita aposta   (GameRound.assertAcceptingBets)
+     ├─ SELECT ... FOR UPDATE na linha da carteira  (serializa concorrentes)
+     ├─ valida saldo                                 (senão InsufficientFundsError + rollback)
+     ├─ INSERT em bets
+     ├─ INSERT em ledger_entries (amount negativo)
+     └─ UPDATE wallets.balance
+     COMMIT
+```
+
+Liquidar a rodada credita os vencedores pelo mesmo caminho, publica
+`RoundSettled` no SNS e emite o evento no WebSocket. O worker consome da SQS e
+atualiza o placar.
+
+## Decisões
+
+**Fichas são inteiros.** `0.1 + 0.2 !== 0.3`, e em dinheiro esse erro acumula.
+Saldo, aposta e lançamento são `int`. O multiplicador de pagamento também:
+`payout_multiplier_bps` em basis points, `10000 = 1,00x`. Divisão só na hora de
+exibir.
+
+**O ledger é append-only.** `ledger_entries` só recebe `INSERT`. Estorno é um
+lançamento novo com sinal oposto, nunca `UPDATE`. O histórico registra o que
+aconteceu, incluindo os erros — que é o que torna a conta auditável.
+
+**Saldo materializado, protegido por lock pessimista.** `wallets.balance` é
+coluna, atualizada na mesma transação do lançamento. Toda escrita passa por um
+único método, que abre com `SELECT ... FOR UPDATE` na linha da carteira. A
+alternativa (lock otimista) daria mais vazão, mas empurraria o retry para quem
+chama — e em carteira a disputa é justamente pela mesma linha.
+
+**Idempotência é garantida pelo banco.** `ledger_entries.idempotency_key` tem
+constraint `UNIQUE`. O `SELECT` prévio é otimização; quem arbitra a corrida é o
+índice.
+
+**A invariante mora na entidade.** As transições `OPEN → CLOSED → SETTLED` estão
+em `GameRound.close()` e `.settle()`, não no service. Não existe caminho no
+código que feche a mesma rodada duas vezes, porque não há outro jeito de mudar o
+status.
+
+**O domínio não conhece HTTP.** As regras lançam `InsufficientFundsError` e
+`InvalidStateTransitionError`; um exception filter traduz para 409/404/400 na
+borda. A regra de saldo funcionaria fora de uma API REST.
+
+**A transação é do caso de uso, não da carteira.** `WalletService.debit/credit`
+recebem o `EntityManager` em vez de abrir transação própria. É o que permite
+debitar e criar a aposta num único `COMMIT`.
+
+**Leitura separada da escrita.** O leaderboard é outro processo, com tabela
+própria, alimentado por evento. Consistência eventual no placar; forte no saldo.
+São requisitos diferentes e não precisam do mesmo mecanismo.
+
+**O consumidor é idempotente.** SQS entrega pelo menos uma vez. O worker grava o
+`eventId` em `processed_events` na mesma transação em que soma os pontos, então
+reprocessar não duplica nada.
+
+**Entidades sem ORM.** MikroORM 7 removeu os decorators. As classes em
+`*.entity.ts` são puras e os schemas ficam em `src/orm/entities.ts` — o que
+resolve o ciclo de import entre entidades que se referenciam e, de quebra, deixa
+o domínio livre de dependência de infraestrutura.
+
+## Endpoints
+
+Tudo sob `/players`, `/wallet` e `/rounds` exige `Authorization: Bearer <token>`.
+
+```
+POST   /auth/register          201   cria jogador e carteira na mesma transação
+POST   /auth/login             200   { accessToken }
+
+GET    /players                200   ?active=true|false
+GET    /players/me             200
+GET    /players/:id            200 | 404
+DELETE /players/:id            204   desativa; não apaga, o ledger referencia
+
+GET    /wallet/me              200
+GET    /wallet/me/ledger       200   ?limit=&offset=
+POST   /wallet/me/deposit      201   aceita header Idempotency-Key
+
+POST   /rounds                 201   { payoutMultiplierBps }
+GET    /rounds/:id             200
+GET    /rounds/:id/bets        200
+POST   /rounds/:id/bets        201   aceita header Idempotency-Key
+POST   /rounds/:id/close       200
+POST   /rounds/:id/settle      200
+
+GET    /leaderboard            200   porta 3001
+GET    /health                 200
+```
+
+WebSocket em `ws://localhost:3000/game`, autenticado com o mesmo JWT
+(`auth: { token }`). Eventos: `round.opened`, `bet.placed`, `round.closed`,
+`round.settled`. Para receber os eventos de uma rodada específica, emita
+`round.join` com `{ roundId }`.
+
+### Exemplo
+
+```bash
+curl -X POST localhost:3000/auth/register -H 'Content-Type: application/json' \
+  -d '{"email":"v@x.com","password":"secret123","name":"Vini"}'
+
+TOKEN=$(curl -s -X POST localhost:3000/auth/login -H 'Content-Type: application/json' \
+  -d '{"email":"v@x.com","password":"secret123"}' | jq -r .accessToken)
+
+curl -X POST localhost:3000/wallet/me/deposit -H "Authorization: Bearer $TOKEN" \
+  -H 'Idempotency-Key: dep-1' -H 'Content-Type: application/json' -d '{"amount":10000}'
+# repita o comando acima: o saldo não muda
+
+RID=$(curl -s -X POST localhost:3000/rounds -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -d '{"payoutMultiplierBps":20000}' | jq -r .id)
+
+curl -X POST "localhost:3000/rounds/$RID/bets" -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -d '{"amount":3000,"selection":"vermelho"}'
+curl -X POST "localhost:3000/rounds/$RID/close"  -H "Authorization: Bearer $TOKEN"
+curl -X POST "localhost:3000/rounds/$RID/settle" -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -d '{"winningSelection":"vermelho"}'
+
+curl localhost:3000/wallet/me -H "Authorization: Bearer $TOKEN"   # 13000
+curl localhost:3001/leaderboard
+```
+
+## Testes
+
+```bash
+npm test           # 13 unitários, sem I/O
+npm run test:int   #  6 de integração, Postgres real
+npm run test:e2e   # 10 e2e, fluxo completo via HTTP
+```
+
+Integração e e2e usam o banco `igaming_test`, recriado a cada execução — o banco
+de desenvolvimento não é tocado.
+
+O teste que resume o projeto está em `test/wallet.int-spec.ts`: dez débitos
+concorrentes de 200 fichas sobre um saldo de 1000, com a asserção de que
+exatamente cinco passam. Ele só funciona contra um Postgres de verdade, porque o
+que está sendo testado é o `FOR UPDATE` — um repositório mockado não tem lock e
+passaria mesmo com o código errado.
+
+O CI (`.github/workflows/ci.yml`) roda lint, build, migrations e as três suítes
+contra um Postgres de serviço, e num job paralelo builda a imagem Docker.
+
+> MikroORM 7 é ESM puro, então o Jest roda com `node --experimental-vm-modules`.
+> Já está nos scripts.
+
+## Migrations
+
+```bash
+npm run migration:create
+npm run migration:up
+npm run migration:down
+```
+
+Vale ler o SQL gerado antes de aplicar: o gerador escreve o que deduziu do diff,
+e uma renomeação de coluna vira `DROP` + `ADD`.
+
+## Limitações conhecidas
+
+Coisas deixadas de fora de propósito, em ordem do que eu faria primeiro:
+
+1. **Outbox transacional.** O publish no SNS acontece depois do commit e falha
+   apenas em log. Se o processo morrer nesse intervalo, o evento se perde e o
+   placar fica defasado — o saldo continua correto, porque nunca dependeu do
+   evento. A solução é gravar o evento numa tabela dentro da transação e
+   publicar a partir dela.
+2. **Autorização por papel.** Qualquer jogador autenticado abre e liquida
+   rodada. Falta um `RolesGuard` e o papel de operador.
+3. **Rate limit no login.** Nada impede força bruta hoje.
+4. **Refresh token.** Só existe o access token de 1h.
+5. **DLQ na fila.** Mensagem que falha sempre volta para sempre; faltam
+   `maxReceiveCount` e fila de mensagens mortas.
+6. **Paginação por cursor.** O extrato usa `limit/offset`, que fica caro e pode
+   pular linhas sob inserção concorrente.
+7. **Observabilidade.** Sem tracing, métricas ou log estruturado.
+
+## Licença
+
+MIT — veja [`LICENSE`](LICENSE).
