@@ -150,6 +150,23 @@ reprocessar não duplica nada.
 resolve o ciclo de import entre entidades que se referenciam e, de quebra, deixa
 o domínio livre de dependência de infraestrutura.
 
+## Fila e mensagens mortas
+
+`leaderboard-queue` tem `RedrivePolicy` apontando para `leaderboard-dlq` com
+`maxReceiveCount=3`. Mensagem que falha três vezes sai da fila principal e vai
+para a DLQ, em vez de circular para sempre bloqueando o consumo.
+
+O consumidor trata cada mensagem em `try/catch` isolado: uma mensagem ruim não
+derruba o lote inteiro. Em falha ele **não apaga** a mensagem — deixa o SQS
+decidir entre reentregar ou mandar para a DLQ — e loga a tentativa atual, lida de
+`ApproximateReceiveCount`.
+
+Para inspecionar o que morreu:
+
+```bash
+docker compose exec localstack awslocal sqs receive-message   --queue-url http://localhost:4566/000000000000/leaderboard-dlq
+```
+
 ## Logs
 
 Log estruturado com `pino`. Em produção sai JSON de uma linha por evento, pronto
@@ -285,11 +302,9 @@ Coisas deixadas de fora de propósito, em ordem do que eu faria primeiro:
    evento. A solução é gravar o evento numa tabela dentro da transação e
    publicar a partir dela.
 2. **Refresh token.** Só existe o access token de 1h.
-3. **DLQ na fila.** Mensagem que falha sempre volta para sempre; faltam
-   `maxReceiveCount` e fila de mensagens mortas.
-4. **Paginação por cursor.** O extrato usa `limit/offset`, que fica caro e pode
+3. **Paginação por cursor.** O extrato usa `limit/offset`, que fica caro e pode
    pular linhas sob inserção concorrente.
-5. **Tracing e métricas.** O log é estruturado e correlacionado, mas não há
+4. **Tracing e métricas.** O log é estruturado e correlacionado, mas não há
    OpenTelemetry nem métricas expostas.
 
 ## Licença

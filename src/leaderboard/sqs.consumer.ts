@@ -65,13 +65,18 @@ export class SqsConsumer implements OnApplicationBootstrap, OnModuleDestroy {
             MaxNumberOfMessages: 10,
             WaitTimeSeconds: 20,
             VisibilityTimeout: 30,
+            MessageSystemAttributeNames: ['ApproximateReceiveCount'],
           }),
         );
 
         for (const message of response.Messages ?? []) {
-          await RequestContext.create(this.orm.em, () =>
-            this.handleMessage(message),
-          );
+          try {
+            await RequestContext.create(this.orm.em, () =>
+              this.handleMessage(message),
+            );
+          } catch (error) {
+            this.logHandlingFailure(message, error);
+          }
         }
       } catch (error) {
         if (!this.running) {
@@ -152,6 +157,16 @@ export class SqsConsumer implements OnApplicationBootstrap, OnModuleDestroy {
       typeof candidate.eventId === 'string' &&
       typeof candidate.roundId === 'string' &&
       Array.isArray(candidate.results)
+    );
+  }
+
+  private logHandlingFailure(message: Message, error: unknown): void {
+    const attempt = Number(message.Attributes?.ApproximateReceiveCount ?? '0');
+
+    this.logger.error(
+      `Message ${message.MessageId} failed on attempt ${attempt}, ` +
+        'not deleting: SQS will redeliver or move it to the DLQ',
+      error instanceof Error ? error.stack : String(error),
     );
   }
 
