@@ -172,7 +172,9 @@ POST   /rounds/:id/close       200   OPERATOR
 POST   /rounds/:id/settle      200   OPERATOR
 
 GET    /leaderboard            200   porta 3001
-GET    /health                 200
+GET    /health                 200   agregado: status, banco e uptime
+GET    /health/live            200   liveness: processo de pé, sem tocar no banco
+GET    /health/ready           200 | 503   readiness: banco respondendo
 ```
 
 WebSocket em `ws://localhost:3000/game`, autenticado com o mesmo JWT

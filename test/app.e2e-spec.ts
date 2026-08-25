@@ -88,6 +88,19 @@ describe('Fluxo completo (e2e)', () => {
     expect(body.database).toBe(true);
   });
 
+  it('liveness responde sem tocar no banco', async () => {
+    const { body } = await request(http).get('/health/live').expect(200);
+
+    expect(body.status).toBe('live');
+    expect(body).not.toHaveProperty('database');
+  });
+
+  it('readiness confirma o banco', async () => {
+    const { body } = await request(http).get('/health/ready').expect(200);
+
+    expect(body).toEqual({ status: 'ready', database: true });
+  });
+
   it('registra o jogador e ja cria a carteira zerada', async () => {
     const { body } = await request(http)
       .post('/auth/register')
