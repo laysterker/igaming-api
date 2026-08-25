@@ -5,6 +5,8 @@ import { ENTITIES } from './orm/entities';
 
 const databaseUrl = process.env.DATABASE_URL;
 const useSsl = process.env.DB_SSL === 'true';
+const verifyServerCertificate =
+  process.env.DB_SSL_REJECT_UNAUTHORIZED !== 'false';
 
 const connection = databaseUrl
   ? { clientUrl: databaseUrl }
@@ -19,7 +21,7 @@ const connection = databaseUrl
 export default defineConfig({
   ...connection,
   driverOptions: useSsl
-    ? { connection: { ssl: { rejectUnauthorized: false } } }
+    ? { connection: { ssl: { rejectUnauthorized: verifyServerCertificate } } }
     : {},
   entities: ENTITIES,
   extensions: [Migrator],

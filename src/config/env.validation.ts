@@ -24,6 +24,10 @@ export class EnvironmentVariables {
   DB_SSL?: string;
 
   @IsString()
+  @IsOptional()
+  DB_SSL_REJECT_UNAUTHORIZED?: string;
+
+  @IsString()
   @IsNotEmpty()
   DB_HOST: string;
 
