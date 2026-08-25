@@ -48,17 +48,16 @@ export class WalletController {
     @CurrentUser() user: AuthenticatedUser,
     @Query() query: LedgerQueryDto,
   ) {
-    const [entries, total] = await this.walletService.listEntries(
+    const page = await this.walletService.listEntries(
       user.playerId,
       query.limit ?? 20,
-      query.offset ?? 0,
+      query.cursor,
     );
 
     return {
-      total,
-      limit: query.limit ?? 20,
-      offset: query.offset ?? 0,
-      items: entries.map(toLedgerEntryResponse),
+      items: page.items.map(toLedgerEntryResponse),
+      hasMore: page.hasMore,
+      nextCursor: page.nextCursor,
     };
   }
 

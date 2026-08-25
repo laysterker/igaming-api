@@ -150,6 +150,20 @@ reprocessar não duplica nada.
 resolve o ciclo de import entre entidades que se referenciam e, de quebra, deixa
 o domínio livre de dependência de infraestrutura.
 
+## Extrato: paginação por cursor
+
+`GET /wallet/me/ledger` devolve `{ items, hasMore, nextCursor }`. Para a próxima
+página, mande o `nextCursor` de volta em `?cursor=`.
+
+O cursor é `base64url` de `createdAt|id`. O `id` não é enfeite: `created_at` não
+é único — duas apostas liquidadas no mesmo instante compartilham timestamp — e um
+cursor só de data pularia todas as linhas empatadas ao virar a página. A query
+compara a tupla inteira (`(created_at, id) < (?, ?)`), que é o que o índice
+`ledger_entries_wallet_created_at_id_index` atende.
+
+Não existe `total`. Contar exige varrer a tabela, que é justamente o custo que a
+paginação por cursor evita; `hasMore` responde a pergunta que a UI realmente faz.
+
 ## Sessão: access token e refresh token
 
 `POST /auth/login` devolve um par. O **access token** é JWT de 1h, stateless. O
@@ -233,7 +247,7 @@ GET    /players/:id            200 | 404
 DELETE /players/:id            204   desativa; não apaga, o ledger referencia
 
 GET    /wallet/me              200
-GET    /wallet/me/ledger       200   ?limit=&offset=
+GET    /wallet/me/ledger       200   ?limit=&cursor= (paginação por cursor)
 POST   /wallet/me/deposit      201   aceita header Idempotency-Key
 
 POST   /rounds                 201   OPERATOR · { payoutMultiplierBps }
@@ -324,9 +338,7 @@ Coisas deixadas de fora de propósito, em ordem do que eu faria primeiro:
    placar fica defasado — o saldo continua correto, porque nunca dependeu do
    evento. A solução é gravar o evento numa tabela dentro da transação e
    publicar a partir dela.
-2. **Paginação por cursor.** O extrato usa `limit/offset`, que fica caro e pode
-   pular linhas sob inserção concorrente.
-3. **Tracing e métricas.** O log é estruturado e correlacionado, mas não há
+2. **Tracing e métricas.** O log é estruturado e correlacionado, mas não há
    OpenTelemetry nem métricas expostas.
 
 ## Licença

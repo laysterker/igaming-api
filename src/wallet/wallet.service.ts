@@ -5,7 +5,14 @@ import {
   InsufficientFundsError,
 } from '../common/domain/domain-error';
 import { LedgerEntry, LedgerEntryType } from './ledger-entry.entity';
+import { decodeLedgerCursor, encodeLedgerCursor } from './ledger-cursor';
 import { Wallet } from './wallet.entity';
+
+export interface LedgerPage {
+  items: LedgerEntry[];
+  hasMore: boolean;
+  nextCursor: string | null;
+}
 
 export interface LedgerOptions {
   referenceId?: string;
@@ -29,15 +36,34 @@ export class WalletService {
   async listEntries(
     playerId: string,
     limit: number,
-    offset: number,
-  ): Promise<[LedgerEntry[], number]> {
+    cursor?: string,
+  ): Promise<LedgerPage> {
     const wallet = await this.getByPlayerId(playerId);
 
-    return this.em.findAndCount(
-      LedgerEntry,
-      { wallet: wallet.id },
-      { orderBy: { createdAt: 'DESC' }, limit, offset },
-    );
+    const qb = this.em
+      .createQueryBuilder(LedgerEntry, 'e')
+      .where({ wallet: wallet.id })
+      .orderBy({ createdAt: 'DESC', id: 'DESC' })
+      .limit(limit + 1);
+
+    if (cursor) {
+      const position = decodeLedgerCursor(cursor);
+
+      qb.andWhere('(e.created_at, e.id) < (?, ?)', [
+        position.createdAt,
+        position.id,
+      ]);
+    }
+
+    const rows = await qb.getResultList();
+    const items = rows.slice(0, limit);
+    const hasMore = rows.length > limit;
+
+    return {
+      items,
+      hasMore,
+      nextCursor: hasMore ? encodeLedgerCursor(items[items.length - 1]) : null,
+    };
   }
 
   async deposit(

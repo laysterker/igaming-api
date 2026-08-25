@@ -60,6 +60,12 @@ export const WalletSchema = defineEntity({
 export const LedgerEntrySchema = defineEntity({
   class: LedgerEntry,
   tableName: 'ledger_entries',
+  indexes: [
+    {
+      name: 'ledger_entries_wallet_created_at_id_index',
+      properties: ['wallet', 'createdAt', 'id'],
+    },
+  ],
   properties: (p) => ({
     id: p.uuid().primary(),
     wallet: p.manyToOne(Wallet).fieldName('wallet_id').index(),

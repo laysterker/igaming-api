@@ -1,5 +1,12 @@
 import { Type } from 'class-transformer';
-import { IsInt, IsOptional, Max, Min } from 'class-validator';
+import {
+  IsInt,
+  IsOptional,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
 
 export class LedgerQueryDto {
   @IsOptional()
@@ -10,8 +17,7 @@ export class LedgerQueryDto {
   limit?: number = 20;
 
   @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(0)
-  offset?: number = 0;
+  @IsString()
+  @MaxLength(200)
+  cursor?: string;
 }

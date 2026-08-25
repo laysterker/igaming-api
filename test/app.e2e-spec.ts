@@ -256,6 +256,54 @@ describe('Fluxo completo (e2e)', () => {
     ]);
   });
 
+  it('extrato pagina por cursor sem repetir nem pular', async () => {
+    const auth = { Authorization: `Bearer ${await tokenFor()}` };
+
+    const completo = await request(http)
+      .get('/wallet/me/ledger?limit=100')
+      .set(auth)
+      .expect(200);
+
+    expect(completo.body.hasMore).toBe(false);
+    expect(completo.body.nextCursor).toBeNull();
+
+    const esperado = completo.body.items.map((item: { id: string }) => item.id);
+    expect(esperado.length).toBeGreaterThanOrEqual(3);
+
+    const coletado: string[] = [];
+    let cursor: string | null = null;
+
+    for (let pagina = 0; pagina < 10; pagina += 1) {
+      const url = cursor
+        ? `/wallet/me/ledger?limit=1&cursor=${encodeURIComponent(cursor)}`
+        : '/wallet/me/ledger?limit=1';
+
+      const resposta = await request(http).get(url).set(auth).expect(200);
+
+      coletado.push(
+        ...resposta.body.items.map((item: { id: string }) => item.id),
+      );
+
+      if (!resposta.body.hasMore) {
+        break;
+      }
+
+      cursor = resposta.body.nextCursor;
+    }
+
+    expect(coletado).toEqual(esperado);
+    expect(new Set(coletado).size).toBe(coletado.length);
+  });
+
+  it('cursor invalido devolve 400', async () => {
+    const auth = { Authorization: `Bearer ${await tokenFor()}` };
+
+    await request(http)
+      .get('/wallet/me/ledger?cursor=nao-e-um-cursor-valido')
+      .set(auth)
+      .expect(400);
+  });
+
   it('analytics exige token e papel OPERATOR', async () => {
     await request(http).get('/analytics/overview').expect(401);
 

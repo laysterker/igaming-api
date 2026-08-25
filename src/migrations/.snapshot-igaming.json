@@ -662,6 +662,18 @@
         },
         {
           "columnNames": [
+            "wallet_id",
+            "created_at",
+            "id"
+          ],
+          "composite": true,
+          "constraint": false,
+          "keyName": "ledger_entries_wallet_created_at_id_index",
+          "primary": false,
+          "unique": false
+        },
+        {
+          "columnNames": [
             "wallet_id"
           ],
           "composite": false,

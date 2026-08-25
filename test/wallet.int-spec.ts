@@ -119,6 +119,47 @@ describe('WalletService (integração, Postgres real)', () => {
     expect(await ledgerSumOf(playerId)).toBe(-1_000);
   });
 
+  it('pagina por cursor mesmo com created_at empatado', async () => {
+    const { playerId } = await seedPlayerWithBalance(orm, 0);
+    const em = orm.em.fork();
+    const wallet = await em.findOneOrFail(Wallet, { player: playerId });
+
+    const mesmoInstante = new Date('2026-01-01T12:00:00.000Z');
+    const total = 25;
+
+    for (let i = 0; i < total; i += 1) {
+      const entry = new LedgerEntry();
+      entry.wallet = wallet;
+      entry.amount = 100;
+      entry.type = LedgerEntryType.ADJUSTMENT;
+      entry.balanceAfter = (i + 1) * 100;
+      entry.createdAt = mesmoInstante;
+      em.persist(entry);
+    }
+
+    wallet.balance = total * 100;
+    await em.flush();
+
+    const service = new WalletService(orm.em.fork());
+    const vistos: string[] = [];
+    let cursor: string | undefined;
+
+    for (let pagina = 0; pagina < 20; pagina += 1) {
+      const page = await service.listEntries(playerId, 7, cursor);
+
+      vistos.push(...page.items.map((item) => item.id));
+
+      if (!page.hasMore) {
+        break;
+      }
+
+      cursor = page.nextCursor ?? undefined;
+    }
+
+    expect(vistos).toHaveLength(total);
+    expect(new Set(vistos).size).toBe(total);
+  });
+
   it('dez debitos concorrentes gastam no maximo o saldo disponivel', async () => {
     const { playerId } = await seedPlayerWithBalance(orm, 1_000);
 

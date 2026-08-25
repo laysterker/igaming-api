@@ -34,17 +34,18 @@ export class LedgerEntryResponse {
 }
 
 export class LedgerPageResponse {
-  @ApiProperty()
-  total: number;
-
-  @ApiProperty()
-  limit: number;
-
-  @ApiProperty()
-  offset: number;
-
   @ApiProperty({ type: [LedgerEntryResponse] })
   items: LedgerEntryResponse[];
+
+  @ApiProperty({ description: 'Ha mais pagina depois desta' })
+  hasMore: boolean;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Passar em ?cursor= para buscar a proxima pagina',
+  })
+  nextCursor: string | null;
 }
 
 export function toWalletResponse(wallet: Wallet): WalletResponse {
