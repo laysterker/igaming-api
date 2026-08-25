@@ -24,11 +24,21 @@ const OPERATOR = {
   name: 'Operador E2E',
 };
 
+const tokenCache = new Map<string, string>();
+
 async function tokenFor(player = PLAYER): Promise<string> {
+  const cached = tokenCache.get(player.email);
+
+  if (cached) {
+    return cached;
+  }
+
   const { body } = await request(http)
     .post('/auth/login')
     .send({ email: player.email, password: player.password })
     .expect(200);
+
+  tokenCache.set(player.email, body.accessToken);
 
   return body.accessToken;
 }
@@ -251,6 +261,8 @@ describe('Fluxo completo (e2e)', () => {
     player.role = PlayerRole.OPERATOR;
     await em.flush();
 
+    tokenCache.delete(PLAYER.email);
+
     const token = await tokenFor();
     const auth = { Authorization: `Bearer ${token}` };
 
@@ -315,5 +327,19 @@ describe('Fluxo completo (e2e)', () => {
       .expect(200);
 
     expect(depois.body.active).toBe(false);
+  });
+
+  it('rajada de login devolve 429 ao estourar o rate limit', async () => {
+    let blocked = false;
+
+    for (let attempt = 0; attempt < 15 && !blocked; attempt += 1) {
+      const { status } = await request(http)
+        .post('/auth/login')
+        .send({ email: PLAYER.email, password: 'senha-errada' });
+
+      blocked = status === 429;
+    }
+
+    expect(blocked).toBe(true);
   });
 });

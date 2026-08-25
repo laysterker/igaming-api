@@ -45,6 +45,12 @@ export class EnvironmentVariables {
   @IsInt()
   BCRYPT_ROUNDS: number = 10;
 
+  @IsInt()
+  THROTTLE_TTL: number = 60_000;
+
+  @IsInt()
+  THROTTLE_LIMIT: number = 100;
+
   @IsString()
   @IsNotEmpty()
   AWS_REGION: string;
