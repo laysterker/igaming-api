@@ -161,12 +161,12 @@ GET    /wallet/me              200
 GET    /wallet/me/ledger       200   ?limit=&offset=
 POST   /wallet/me/deposit      201   aceita header Idempotency-Key
 
-POST   /rounds                 201   { payoutMultiplierBps }
+POST   /rounds                 201   OPERATOR · { payoutMultiplierBps }
 GET    /rounds/:id             200
 GET    /rounds/:id/bets        200
 POST   /rounds/:id/bets        201   aceita header Idempotency-Key
-POST   /rounds/:id/close       200
-POST   /rounds/:id/settle      200
+POST   /rounds/:id/close       200   OPERATOR
+POST   /rounds/:id/settle      200   OPERATOR
 
 GET    /leaderboard            200   porta 3001
 GET    /health                 200
@@ -246,16 +246,13 @@ Coisas deixadas de fora de propósito, em ordem do que eu faria primeiro:
    placar fica defasado — o saldo continua correto, porque nunca dependeu do
    evento. A solução é gravar o evento numa tabela dentro da transação e
    publicar a partir dela.
-2. **Autorização por papel nas rodadas.** O `RolesGuard` e o papel `OPERATOR`
-   existem, mas hoje só protegem `/analytics`. Abrir, fechar e liquidar rodada
-   continua liberado para qualquer jogador autenticado.
-3. **Rate limit no login.** Nada impede força bruta hoje.
-4. **Refresh token.** Só existe o access token de 1h.
-5. **DLQ na fila.** Mensagem que falha sempre volta para sempre; faltam
+2. **Rate limit no login.** Nada impede força bruta hoje.
+3. **Refresh token.** Só existe o access token de 1h.
+4. **DLQ na fila.** Mensagem que falha sempre volta para sempre; faltam
    `maxReceiveCount` e fila de mensagens mortas.
-6. **Paginação por cursor.** O extrato usa `limit/offset`, que fica caro e pode
+5. **Paginação por cursor.** O extrato usa `limit/offset`, que fica caro e pode
    pular linhas sob inserção concorrente.
-7. **Observabilidade.** Sem tracing, métricas ou log estruturado.
+6. **Observabilidade.** Sem tracing, métricas ou log estruturado.
 
 ## Licença
 

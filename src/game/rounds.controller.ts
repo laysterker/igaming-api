@@ -13,6 +13,9 @@ import {
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { AuthenticatedUser } from '../auth/current-user.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RolesGuard } from '../auth/roles.guard';
+import { Roles } from '../auth/roles.decorator';
+import { PlayerRole } from '../auth/player-role';
 import { CreateRoundDto } from './dto/create-round.dto';
 import { PlaceBetDto } from './dto/place-bet.dto';
 import { SettleRoundDto } from './dto/settle-round.dto';
@@ -20,11 +23,12 @@ import { RoundsService } from './rounds.service';
 import { toBetResponse, toRoundResponse } from './game.response';
 
 @Controller('rounds')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
 export class RoundsController {
   constructor(private readonly roundsService: RoundsService) {}
 
   @Post()
+  @Roles(PlayerRole.OPERATOR)
   async create(@Body() dto: CreateRoundDto) {
     const round = await this.roundsService.createRound(dto.payoutMultiplierBps);
     return toRoundResponse(round);
@@ -60,12 +64,14 @@ export class RoundsController {
   }
 
   @Post(':id/close')
+  @Roles(PlayerRole.OPERATOR)
   @HttpCode(HttpStatus.OK)
   async close(@Param('id', ParseUUIDPipe) id: string) {
     return toRoundResponse(await this.roundsService.closeRound(id));
   }
 
   @Post(':id/settle')
+  @Roles(PlayerRole.OPERATOR)
   @HttpCode(HttpStatus.OK)
   async settle(
     @Param('id', ParseUUIDPipe) id: string,

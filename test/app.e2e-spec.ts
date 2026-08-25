@@ -18,6 +18,12 @@ const PLAYER = {
   name: 'Jogador E2E',
 };
 
+const OPERATOR = {
+  email: 'e2e-operador@teste.com',
+  password: 'secret123',
+  name: 'Operador E2E',
+};
+
 async function tokenFor(player = PLAYER): Promise<string> {
   const { body } = await request(http)
     .post('/auth/login')
@@ -25,6 +31,17 @@ async function tokenFor(player = PLAYER): Promise<string> {
     .expect(200);
 
   return body.accessToken;
+}
+
+async function operatorToken(): Promise<string> {
+  await request(http).post('/auth/register').send(OPERATOR).expect(201);
+
+  const em = app.get(MikroORM).em.fork();
+  const operador = await em.findOneOrFail(Player, { email: OPERATOR.email });
+  operador.role = PlayerRole.OPERATOR;
+  await em.flush();
+
+  return tokenFor(OPERATOR);
 }
 
 beforeAll(async () => {
@@ -130,10 +147,17 @@ describe('Fluxo completo (e2e)', () => {
   it('apostar, fechar e liquidar move o saldo pelo ledger', async () => {
     const token = await tokenFor();
     const auth = { Authorization: `Bearer ${token}` };
+    const opAuth = { Authorization: `Bearer ${await operatorToken()}` };
+
+    await request(http)
+      .post('/rounds')
+      .set(auth)
+      .send({ payoutMultiplierBps: 20_000 })
+      .expect(403);
 
     const round = await request(http)
       .post('/rounds')
-      .set(auth)
+      .set(opAuth)
       .send({ payoutMultiplierBps: 20_000 })
       .expect(201);
 
@@ -158,7 +182,12 @@ describe('Fluxo completo (e2e)', () => {
       .send({ amount: 999_999, selection: 'azul' })
       .expect(409);
 
-    await request(http).post(`/rounds/${roundId}/close`).set(auth).expect(200);
+    await request(http).post(`/rounds/${roundId}/close`).set(auth).expect(403);
+
+    await request(http)
+      .post(`/rounds/${roundId}/close`)
+      .set(opAuth)
+      .expect(200);
 
     await request(http)
       .post(`/rounds/${roundId}/bets`)
@@ -168,7 +197,7 @@ describe('Fluxo completo (e2e)', () => {
 
     const settled = await request(http)
       .post(`/rounds/${roundId}/settle`)
-      .set(auth)
+      .set(opAuth)
       .send({ winningSelection: 'vermelho' })
       .expect(200);
 
@@ -179,7 +208,7 @@ describe('Fluxo completo (e2e)', () => {
 
     await request(http)
       .post(`/rounds/${roundId}/settle`)
-      .set(auth)
+      .set(opAuth)
       .send({ winningSelection: 'vermelho' })
       .expect(409);
 
