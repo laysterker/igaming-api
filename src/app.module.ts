@@ -10,6 +10,7 @@ import { WalletModule } from './wallet/wallet.module';
 import { GameModule } from './game/game.module';
 import { RealtimeModule } from './realtime/realtime.module';
 import { EventsModule } from './events/events.module';
+import { AnalyticsModule } from './analytics/analytics.module';
 
 @Module({
   imports: [
@@ -21,6 +22,7 @@ import { EventsModule } from './events/events.module';
     GameModule,
     RealtimeModule,
     EventsModule,
+    AnalyticsModule,
   ],
   controllers: [HealthController],
 })
