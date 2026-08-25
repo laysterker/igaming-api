@@ -317,6 +317,57 @@ describe('Fluxo completo (e2e)', () => {
       .expect(400);
   });
 
+  it('login devolve par de tokens e o refresh rotaciona', async () => {
+    const login = await request(http)
+      .post('/auth/login')
+      .send({ email: PLAYER.email, password: PLAYER.password })
+      .expect(200);
+
+    expect(typeof login.body.accessToken).toBe('string');
+    expect(typeof login.body.refreshToken).toBe('string');
+
+    const primeiro = login.body.refreshToken;
+
+    const renovado = await request(http)
+      .post('/auth/refresh')
+      .send({ refreshToken: primeiro })
+      .expect(200);
+
+    expect(renovado.body.refreshToken).not.toBe(primeiro);
+
+    await request(http)
+      .get('/wallet/me')
+      .set('Authorization', `Bearer ${renovado.body.accessToken}`)
+      .expect(200);
+
+    await request(http)
+      .post('/auth/refresh')
+      .send({ refreshToken: primeiro })
+      .expect(401);
+
+    await request(http)
+      .post('/auth/refresh')
+      .send({ refreshToken: renovado.body.refreshToken })
+      .expect(401);
+  });
+
+  it('logout revoga o refresh token', async () => {
+    const login = await request(http)
+      .post('/auth/login')
+      .send({ email: PLAYER.email, password: PLAYER.password })
+      .expect(200);
+
+    await request(http)
+      .post('/auth/logout')
+      .send({ refreshToken: login.body.refreshToken })
+      .expect(204);
+
+    await request(http)
+      .post('/auth/refresh')
+      .send({ refreshToken: login.body.refreshToken })
+      .expect(401);
+  });
+
   it('GET /players/:id inexistente devolve 404', async () => {
     const token = await tokenFor();
 

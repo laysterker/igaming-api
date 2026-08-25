@@ -45,6 +45,9 @@ export class EnvironmentVariables {
   @IsInt()
   BCRYPT_ROUNDS: number = 10;
 
+  @IsInt()
+  REFRESH_TOKEN_DAYS: number = 30;
+
   @IsString()
   @IsNotEmpty()
   LOG_LEVEL: string = 'info';

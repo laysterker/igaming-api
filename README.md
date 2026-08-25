@@ -150,6 +150,27 @@ reprocessar não duplica nada.
 resolve o ciclo de import entre entidades que se referenciam e, de quebra, deixa
 o domínio livre de dependência de infraestrutura.
 
+## Sessão: access token e refresh token
+
+`POST /auth/login` devolve um par. O **access token** é JWT de 1h, stateless. O
+**refresh token** é uma string opaca de 48 bytes aleatórios, com linha
+correspondente em `refresh_tokens` — e por isso pode ser revogado, o que um JWT
+não pode.
+
+O banco guarda `sha256(token)`, nunca o valor. Cada `POST /auth/refresh`
+**rotaciona**: revoga o token usado, emite outro e registra em
+`replaced_by_token_id` quem substituiu quem.
+
+Apresentar um token já revogado dispara **detecção de reuso**: todos os tokens
+ativos daquele jogador são revogados de uma vez, porque ou houve roubo, ou o
+cliente está repetindo token antigo — nos dois casos a sessão deixou de ser
+confiável.
+
+`POST /auth/logout` revoga o refresh. O access continua válido até expirar; é o
+preço do stateless, e a razão de a expiração ser curta.
+
+Janela configurável por `REFRESH_TOKEN_DAYS` (padrão 30).
+
 ## Fila e mensagens mortas
 
 `leaderboard-queue` tem `RedrivePolicy` apontando para `leaderboard-dlq` com
@@ -195,7 +216,9 @@ apertado. Estouro devolve `429`.
 
 ```
 POST   /auth/register          201   cria jogador e carteira na mesma transação
-POST   /auth/login             200   { accessToken } · 10 tentativas/min por IP
+POST   /auth/login             200   { accessToken, refreshToken } · 10/min por IP
+POST   /auth/refresh           200   rotaciona o par · 10/min por IP
+POST   /auth/logout            204   revoga o refresh token
 
 GET    /analytics/overview     200   OPERATOR · KPIs do período
 GET    /analytics/timeseries   200   OPERATOR · ?bucket=hour|day|week
@@ -301,10 +324,9 @@ Coisas deixadas de fora de propósito, em ordem do que eu faria primeiro:
    placar fica defasado — o saldo continua correto, porque nunca dependeu do
    evento. A solução é gravar o evento numa tabela dentro da transação e
    publicar a partir dela.
-2. **Refresh token.** Só existe o access token de 1h.
-3. **Paginação por cursor.** O extrato usa `limit/offset`, que fica caro e pode
+2. **Paginação por cursor.** O extrato usa `limit/offset`, que fica caro e pode
    pular linhas sob inserção concorrente.
-4. **Tracing e métricas.** O log é estruturado e correlacionado, mas não há
+3. **Tracing e métricas.** O log é estruturado e correlacionado, mas não há
    OpenTelemetry nem métricas expostas.
 
 ## Licença

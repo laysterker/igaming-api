@@ -10,6 +10,12 @@ import { PlayerResponse, toPlayerResponse } from '../players/player.response';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { JwtPayload } from './jwt-payload';
+import { RefreshTokenService } from './refresh-token.service';
+
+export interface AuthTokens {
+  accessToken: string;
+  refreshToken: string;
+}
 
 const TIMING_SAFE_DUMMY_HASH =
   '$2b$10$CwTycUXWue0Thq9StjUM0uJ8.dS0Tz7Z0YQmYQ8pKQe3nFqUcxCPi';
@@ -20,6 +26,7 @@ export class AuthService {
     private readonly em: EntityManager,
     private readonly jwtService: JwtService,
     private readonly config: ConfigService,
+    private readonly refreshTokens: RefreshTokenService,
   ) {}
 
   async register(dto: RegisterDto): Promise<PlayerResponse> {
@@ -49,7 +56,7 @@ export class AuthService {
     return toPlayerResponse(player);
   }
 
-  async login(dto: LoginDto): Promise<{ accessToken: string }> {
+  async login(dto: LoginDto): Promise<AuthTokens> {
     const player = await this.em.findOne(Player, {
       email: dto.email.toLowerCase(),
     });
@@ -63,7 +70,22 @@ export class AuthService {
       throw new UnauthorizedException('Invalid credentials');
     }
 
-    return { accessToken: await this.signToken(player) };
+    const refreshToken = this.refreshTokens.issue(player);
+
+    await this.em.flush();
+
+    return { accessToken: await this.signToken(player), refreshToken };
+  }
+
+  async refresh(rawRefreshToken: string): Promise<AuthTokens> {
+    const { player, refreshToken } =
+      await this.refreshTokens.rotate(rawRefreshToken);
+
+    return { accessToken: await this.signToken(player), refreshToken };
+  }
+
+  async logout(rawRefreshToken: string): Promise<void> {
+    await this.refreshTokens.revoke(rawRefreshToken);
   }
 
   private async signToken(player: Player): Promise<string> {
