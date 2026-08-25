@@ -27,22 +27,15 @@ export class EventPublisher implements OnModuleDestroy {
       return;
     }
 
-    try {
-      await this.client.send(
-        new PublishCommand({
-          TopicArn: this.topicArn,
-          Message: JSON.stringify(event),
-          MessageAttributes: {
-            eventType: { DataType: 'String', StringValue: event.type },
-          },
-        }),
-      );
-    } catch (error) {
-      this.logger.error(
-        `Failed to publish ${event.type} for round ${event.roundId}`,
-        error instanceof Error ? error.stack : String(error),
-      );
-    }
+    await this.client.send(
+      new PublishCommand({
+        TopicArn: this.topicArn,
+        Message: JSON.stringify(event),
+        MessageAttributes: {
+          eventType: { DataType: 'String', StringValue: event.type },
+        },
+      }),
+    );
   }
 
   onModuleDestroy(): void {

@@ -48,6 +48,12 @@ export class EnvironmentVariables {
   @IsInt()
   REFRESH_TOKEN_DAYS: number = 30;
 
+  @IsInt()
+  OUTBOX_POLL_MS: number = 2000;
+
+  @IsInt()
+  OUTBOX_BATCH_SIZE: number = 20;
+
   @IsString()
   @IsNotEmpty()
   LOG_LEVEL: string = 'info';

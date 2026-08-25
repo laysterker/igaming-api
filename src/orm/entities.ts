@@ -8,6 +8,7 @@ import { LeaderboardEntry } from '../leaderboard/leaderboard-entry.entity';
 import { ProcessedEvent } from '../leaderboard/processed-event.entity';
 import { PlayerRole } from '../auth/player-role';
 import { RefreshToken } from '../auth/refresh-token.entity';
+import { OutboxMessage } from '../events/outbox-message.entity';
 
 export const PlayerSchema = defineEntity({
   class: Player,
@@ -121,6 +122,27 @@ export const LeaderboardEntrySchema = defineEntity({
   }),
 });
 
+export const OutboxMessageSchema = defineEntity({
+  class: OutboxMessage,
+  tableName: 'outbox_messages',
+  indexes: [
+    {
+      name: 'outbox_messages_unpublished_index',
+      properties: ['publishedAt', 'createdAt'],
+    },
+  ],
+  properties: (p) => ({
+    id: p.uuid().primary(),
+    eventId: p.string().length(200).unique(),
+    type: p.string().length(64),
+    payload: p.json<Record<string, unknown>>(),
+    createdAt: p.datetime(),
+    publishedAt: p.datetime().nullable(),
+    attempts: p.integer().default(0),
+    lastError: p.string().length(500).nullable(),
+  }),
+});
+
 export const ProcessedEventSchema = defineEntity({
   class: ProcessedEvent,
   tableName: 'processed_events',
@@ -140,4 +162,5 @@ export const ENTITIES = [
   BetSchema,
   LeaderboardEntrySchema,
   ProcessedEventSchema,
+  OutboxMessageSchema,
 ];

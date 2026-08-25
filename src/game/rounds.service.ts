@@ -5,7 +5,7 @@ import { payoutFor } from '../common/money';
 import { Player } from '../players/player.entity';
 import { LedgerEntryType } from '../wallet/ledger-entry.entity';
 import { WalletService } from '../wallet/wallet.service';
-import { EventPublisher } from '../events/event.publisher';
+import { OutboxService } from '../events/outbox.service';
 import {
   ROUND_SETTLED,
   RoundResultLine,
@@ -20,7 +20,7 @@ export class RoundsService {
   constructor(
     private readonly em: EntityManager,
     private readonly walletService: WalletService,
-    private readonly eventPublisher: EventPublisher,
+    private readonly outbox: OutboxService,
     private readonly gateway: GameGateway,
   ) {}
 
@@ -127,7 +127,7 @@ export class RoundsService {
     roundId: string,
     winningSelection: string,
   ): Promise<{ round: GameRound; event: RoundSettledEvent }> {
-    const { round, results } = await this.em.transactional(async (em) => {
+    const { round, event } = await this.em.transactional(async (em) => {
       const found = await em.findOne(GameRound, { id: roundId });
 
       if (!found) {
@@ -177,22 +177,23 @@ export class RoundsService {
         });
       }
 
+      const settled: RoundSettledEvent = {
+        eventId: ROUND_SETTLED + ':' + found.id,
+        type: ROUND_SETTLED,
+        roundId: found.id,
+        winningSelection,
+        settledAt: (found.settledAt ?? new Date()).toISOString(),
+        results: lines,
+      };
+
+      this.outbox.enqueueRoundSettled(em, settled);
+
       await em.flush();
 
-      return { round: found, results: lines };
+      return { round: found, event: settled };
     });
 
-    const event: RoundSettledEvent = {
-      eventId: ROUND_SETTLED + ':' + round.id,
-      type: ROUND_SETTLED,
-      roundId: round.id,
-      winningSelection,
-      settledAt: (round.settledAt ?? new Date()).toISOString(),
-      results,
-    };
-
     this.gateway.emitRoundSettled(event);
-    await this.eventPublisher.publishRoundSettled(event);
 
     return { round, event };
   }

@@ -6,6 +6,7 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { Player } from '../src/players/player.entity';
 import { PlayerRole } from '../src/auth/player-role';
+import { OutboxMessage } from '../src/events/outbox-message.entity';
 import { DomainExceptionFilter } from '../src/common/filters/domain-exception.filter';
 import { initTestOrm } from './db.util';
 
@@ -254,6 +255,20 @@ describe('Fluxo completo (e2e)', () => {
       'BET_PLACED',
       'DEPOSIT',
     ]);
+  });
+
+  it('liquidar grava o evento no outbox na mesma transacao', async () => {
+    const em = app.get(MikroORM).em.fork();
+    const mensagens = await em.find(OutboxMessage, {});
+
+    expect(mensagens).toHaveLength(1);
+    expect(mensagens[0].type).toBe('RoundSettled');
+    expect(mensagens[0].attempts).toBe(0);
+    expect(mensagens[0].publishedAt).toBeFalsy();
+    expect(mensagens[0].payload).toMatchObject({
+      winningSelection: 'vermelho',
+      type: 'RoundSettled',
+    });
   });
 
   it('extrato pagina por cursor sem repetir nem pular', async () => {

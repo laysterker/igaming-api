@@ -99,9 +99,11 @@ POST /rounds/:id/bets
      COMMIT
 ```
 
-Liquidar a rodada credita os vencedores pelo mesmo caminho, publica
-`RoundSettled` no SNS e emite o evento no WebSocket. O worker consome da SQS e
-atualiza o placar.
+Liquidar a rodada credita os vencedores pelo mesmo caminho e grava
+`RoundSettled` na tabela `outbox_messages` — **dentro da mesma transação**. Um
+relay publica no SNS depois do commit; o worker consome da SQS e atualiza o
+placar. O evento de WebSocket sai direto, sem outbox, porque é efêmero por
+natureza.
 
 ## Decisões
 
@@ -184,6 +186,31 @@ confiável.
 preço do stateless, e a razão de a expiração ser curta.
 
 Janela configurável por `REFRESH_TOKEN_DAYS` (padrão 30).
+
+## Outbox transacional
+
+Liquidar uma rodada muda o banco (saldos, apostas, status) **e** precisa avisar o
+mundo. São dois sistemas, e não existe transação que cubra os dois — o problema
+clássico de dual-write.
+
+Publicar depois do commit perde o evento se o processo morrer no intervalo.
+Publicar antes do commit anuncia algo que pode ser desfeito por um rollback.
+
+A saída é não publicar na hora: `RoundSettled` é gravado em `outbox_messages`
+dentro da mesma transação que liquida a rodada. Ou as duas coisas acontecem, ou
+nenhuma. Um relay (`src/events/outbox.relay.ts`) varre a tabela e publica no SNS,
+marcando `published_at`.
+
+O relay usa `FOR UPDATE SKIP LOCKED` (`LockMode.PESSIMISTIC_PARTIAL_WRITE`), então
+várias instâncias da API podem rodar o relay ao mesmo tempo sem publicar a mesma
+mensagem duas vezes — cada uma pega as linhas que a outra não travou.
+
+Falha no publish incrementa `attempts` e grava `last_error`; a linha continua
+pendente e é tentada de novo no próximo tick. Entrega passa a ser at-least-once,
+que é o que o consumidor já esperava — ele deduplica por `eventId` em
+`processed_events`.
+
+Ajustável por `OUTBOX_POLL_MS` e `OUTBOX_BATCH_SIZE`.
 
 ## Fila e mensagens mortas
 
@@ -299,8 +326,8 @@ curl localhost:3001/leaderboard
 
 ```bash
 npm test           # 13 unitários, sem I/O
-npm run test:int   # 17 de integração, Postgres real
-npm run test:e2e   # 12 e2e, fluxo completo via HTTP
+npm run test:int   # 22 de integração, Postgres real
+npm run test:e2e   # 20 e2e, fluxo completo via HTTP
 ```
 
 Integração e e2e usam o banco `igaming_test`, recriado a cada execução — o banco
@@ -333,12 +360,7 @@ e uma renomeação de coluna vira `DROP` + `ADD`.
 
 Coisas deixadas de fora de propósito, em ordem do que eu faria primeiro:
 
-1. **Outbox transacional.** O publish no SNS acontece depois do commit e falha
-   apenas em log. Se o processo morrer nesse intervalo, o evento se perde e o
-   placar fica defasado — o saldo continua correto, porque nunca dependeu do
-   evento. A solução é gravar o evento numa tabela dentro da transação e
-   publicar a partir dela.
-2. **Tracing e métricas.** O log é estruturado e correlacionado, mas não há
+1. **Tracing e métricas.** O log é estruturado e correlacionado, mas não há
    OpenTelemetry nem métricas expostas.
 
 ## Licença
