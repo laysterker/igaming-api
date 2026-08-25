@@ -1,8 +1,11 @@
 import { ValidationPipe } from '@nestjs/common';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { MikroORM } from '@mikro-orm/postgresql';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
+import { Player } from '../src/players/player.entity';
+import { PlayerRole } from '../src/auth/player-role';
 import { DomainExceptionFilter } from '../src/common/filters/domain-exception.filter';
 import { initTestOrm } from './db.util';
 
@@ -199,6 +202,65 @@ describe('Fluxo completo (e2e)', () => {
       'BET_PLACED',
       'DEPOSIT',
     ]);
+  });
+
+  it('analytics exige token e papel OPERATOR', async () => {
+    await request(http).get('/analytics/overview').expect(401);
+
+    const tokenDeJogador = await tokenFor();
+
+    await request(http)
+      .get('/analytics/overview')
+      .set('Authorization', `Bearer ${tokenDeJogador}`)
+      .expect(403);
+  });
+
+  it('operador ve o agregado do fluxo que acabou de rodar', async () => {
+    const orm = app.get(MikroORM);
+    const em = orm.em.fork();
+    const player = await em.findOneOrFail(Player, { email: PLAYER.email });
+    player.role = PlayerRole.OPERATOR;
+    await em.flush();
+
+    const token = await tokenFor();
+    const auth = { Authorization: `Bearer ${token}` };
+
+    const overview = await request(http)
+      .get('/analytics/overview')
+      .set(auth)
+      .expect(200);
+
+    expect(overview.body).toMatchObject({
+      bets: 1,
+      wagered: 3_000,
+      paidOut: 6_000,
+      ggr: -3_000,
+      wonBets: 1,
+    });
+
+    const integrity = await request(http)
+      .get('/analytics/integrity')
+      .set(auth)
+      .expect(200);
+
+    expect(integrity.body.healthy).toBe(true);
+
+    const rounds = await request(http)
+      .get('/analytics/rounds?status=SETTLED')
+      .set(auth)
+      .expect(200);
+
+    expect(rounds.body).toHaveLength(1);
+    expect(rounds.body[0]).toMatchObject({ bets: 1, wagered: 3_000 });
+
+    await request(http)
+      .get('/analytics/rounds?status=BANANA')
+      .set(auth)
+      .expect(400);
+    await request(http)
+      .get('/analytics/overview?drop=tudo')
+      .set(auth)
+      .expect(400);
   });
 
   it('GET /players/:id inexistente devolve 404', async () => {
