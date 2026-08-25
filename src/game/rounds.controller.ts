@@ -20,8 +20,25 @@ import { CreateRoundDto } from './dto/create-round.dto';
 import { PlaceBetDto } from './dto/place-bet.dto';
 import { SettleRoundDto } from './dto/settle-round.dto';
 import { RoundsService } from './rounds.service';
-import { toBetResponse, toRoundResponse } from './game.response';
+import {
+  BetResponse,
+  RoundResponse,
+  SettleRoundResponse,
+  toBetResponse,
+  toRoundResponse,
+} from './game.response';
+import {
+  ApiConflictResponse,
+  ApiCreatedResponse,
+  ApiForbiddenResponse,
+  ApiHeader,
+  ApiOkResponse,
+  ApiTags,
+  ApiBearerAuth,
+} from '@nestjs/swagger';
 
+@ApiTags('rounds')
+@ApiBearerAuth('bearer')
 @Controller('rounds')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class RoundsController {
@@ -29,23 +46,36 @@ export class RoundsController {
 
   @Post()
   @Roles(PlayerRole.OPERATOR)
+  @ApiCreatedResponse({ type: RoundResponse })
+  @ApiForbiddenResponse({ description: 'Exige papel OPERATOR' })
   async create(@Body() dto: CreateRoundDto) {
     const round = await this.roundsService.createRound(dto.payoutMultiplierBps);
     return toRoundResponse(round);
   }
 
   @Get(':id')
+  @ApiOkResponse({ type: RoundResponse })
   async findById(@Param('id', ParseUUIDPipe) id: string) {
     return toRoundResponse(await this.roundsService.findById(id));
   }
 
   @Get(':id/bets')
+  @ApiOkResponse({ type: [BetResponse] })
   async listBets(@Param('id', ParseUUIDPipe) id: string) {
     const bets = await this.roundsService.listBets(id);
     return bets.map(toBetResponse);
   }
 
   @Post(':id/bets')
+  @ApiCreatedResponse({ type: BetResponse })
+  @ApiConflictResponse({
+    description: 'Saldo insuficiente ou rodada nao aberta',
+  })
+  @ApiHeader({
+    name: 'Idempotency-Key',
+    required: false,
+    description: 'Repetir a mesma chave nao aposta de novo',
+  })
   async placeBet(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: AuthenticatedUser,
@@ -65,6 +95,9 @@ export class RoundsController {
 
   @Post(':id/close')
   @Roles(PlayerRole.OPERATOR)
+  @ApiOkResponse({ type: RoundResponse })
+  @ApiForbiddenResponse({ description: 'Exige papel OPERATOR' })
+  @ApiConflictResponse({ description: 'Rodada nao esta aberta' })
   @HttpCode(HttpStatus.OK)
   async close(@Param('id', ParseUUIDPipe) id: string) {
     return toRoundResponse(await this.roundsService.closeRound(id));
@@ -72,6 +105,9 @@ export class RoundsController {
 
   @Post(':id/settle')
   @Roles(PlayerRole.OPERATOR)
+  @ApiOkResponse({ type: SettleRoundResponse })
+  @ApiForbiddenResponse({ description: 'Exige papel OPERATOR' })
+  @ApiConflictResponse({ description: 'Rodada nao esta fechada' })
   @HttpCode(HttpStatus.OK)
   async settle(
     @Param('id', ParseUUIDPipe) id: string,

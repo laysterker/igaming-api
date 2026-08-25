@@ -13,20 +13,37 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { DepositDto } from './dto/deposit.dto';
 import { LedgerQueryDto } from './dto/ledger-query.dto';
 import { WalletService } from './wallet.service';
-import { toLedgerEntryResponse, toWalletResponse } from './wallet.response';
+import {
+  LedgerEntryResponse,
+  LedgerPageResponse,
+  WalletResponse,
+  toLedgerEntryResponse,
+  toWalletResponse,
+} from './wallet.response';
+import {
+  ApiCreatedResponse,
+  ApiHeader,
+  ApiOkResponse,
+  ApiTags,
+  ApiBearerAuth,
+} from '@nestjs/swagger';
 
+@ApiTags('wallet')
+@ApiBearerAuth('bearer')
 @Controller('wallet')
 @UseGuards(JwtAuthGuard)
 export class WalletController {
   constructor(private readonly walletService: WalletService) {}
 
   @Get('me')
+  @ApiOkResponse({ type: WalletResponse })
   async getMyWallet(@CurrentUser() user: AuthenticatedUser) {
     const wallet = await this.walletService.getByPlayerId(user.playerId);
     return toWalletResponse(wallet);
   }
 
   @Get('me/ledger')
+  @ApiOkResponse({ type: LedgerPageResponse })
   async getMyLedger(
     @CurrentUser() user: AuthenticatedUser,
     @Query() query: LedgerQueryDto,
@@ -46,6 +63,12 @@ export class WalletController {
   }
 
   @Post('me/deposit')
+  @ApiCreatedResponse({ type: LedgerEntryResponse })
+  @ApiHeader({
+    name: 'Idempotency-Key',
+    required: false,
+    description: 'Repetir a mesma chave nao credita de novo',
+  })
   async deposit(
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: DepositDto,

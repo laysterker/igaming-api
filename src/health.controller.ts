@@ -6,7 +6,13 @@ import {
 } from '@nestjs/common';
 import { SkipThrottle } from '@nestjs/throttler';
 import { EntityManager } from '@mikro-orm/postgresql';
+import {
+  ApiOkResponse,
+  ApiServiceUnavailableResponse,
+  ApiTags,
+} from '@nestjs/swagger';
 
+@ApiTags('health')
 @Controller('health')
 @SkipThrottle()
 export class HealthController {
@@ -26,6 +32,7 @@ export class HealthController {
   }
 
   @Get('live')
+  @ApiOkResponse({ description: 'Processo de pe' })
   live() {
     return {
       status: 'live',
@@ -34,6 +41,8 @@ export class HealthController {
   }
 
   @Get('ready')
+  @ApiOkResponse({ description: 'Banco respondendo' })
+  @ApiServiceUnavailableResponse({ description: 'Banco fora do ar' })
   async ready() {
     const database = await this.pingDatabase();
 

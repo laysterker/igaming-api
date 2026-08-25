@@ -6,7 +6,18 @@
     "deleteOutDir": true,
     "watchAssets": true,
     "assets": [
-      { "include": "analytics/public/**/*", "outDir": "dist" }
+      {
+        "include": "analytics/public/**/*",
+        "outDir": "dist"
+      }
+    ],
+    "plugins": [
+      {
+        "name": "@nestjs/swagger",
+        "options": {
+          "introspectComments": false
+        }
+      }
     ]
   }
 }

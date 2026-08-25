@@ -1,9 +1,39 @@
 import { Logger, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { join } from 'node:path';
 import { AppModule } from './app.module';
 import { DomainExceptionFilter } from './common/filters/domain-exception.filter';
+
+function setupSwagger(app: NestExpressApplication): void {
+  const config = new DocumentBuilder()
+    .setTitle('iGaming API')
+    .setDescription(
+      'API de jogo multiplayer com carteira de fichas virtuais. ' +
+        'Valores monetarios sao inteiros na menor unidade. ' +
+        'O ledger e append-only: correcao e lancamento novo, nunca UPDATE.',
+    )
+    .setVersion('0.0.1')
+    .addBearerAuth(
+      { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
+      'bearer',
+    )
+    .addTag('auth', 'Registro e login')
+    .addTag('players', 'Jogadores')
+    .addTag('wallet', 'Carteira e extrato')
+    .addTag('rounds', 'Rodadas e apostas')
+    .addTag('analytics', 'Relatorios do operador')
+    .addTag('health', 'Liveness e readiness')
+    .build();
+
+  const document = SwaggerModule.createDocument(app, config);
+
+  SwaggerModule.setup('docs', app, document, {
+    swaggerOptions: { persistAuthorization: true },
+    customSiteTitle: 'iGaming API',
+  });
+}
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
@@ -20,6 +50,9 @@ async function bootstrap() {
   app.useStaticAssets(join(__dirname, 'analytics', 'public'), {
     prefix: '/dashboard',
   });
+
+  setupSwagger(app);
+
   app.enableShutdownHooks();
 
   const port = Number(process.env.PORT ?? 3000);
@@ -28,6 +61,7 @@ async function bootstrap() {
   const logger = new Logger('Bootstrap');
   logger.log(`API listening on port ${port}`);
   logger.log(`Dashboard on http://localhost:${port}/dashboard/`);
+  logger.log(`OpenAPI on http://localhost:${port}/docs`);
 }
 
 void bootstrap();

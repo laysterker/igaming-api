@@ -11,7 +11,10 @@ import {
   TimeBucket,
   TimeseriesQueryDto,
 } from './dto/analytics-query.dto';
+import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 
+@ApiTags('analytics')
+@ApiBearerAuth('bearer')
 @Controller('analytics')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(PlayerRole.OPERATOR)
