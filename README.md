@@ -52,6 +52,26 @@ O `.env` é validado no boot (`src/config/env.validation.ts`). Variável faltand
 ou `JWT_SECRET` com menos de 32 caracteres derruba a aplicação na largada, em vez
 de falhar no meio de um request.
 
+## Painel do operador
+
+`http://localhost:3000/dashboard/` — página estática servida pela própria API,
+sem build step e sem dependência de CDN. Os gráficos são SVG gerado à mão.
+
+Mostra GGR e margem do período, volume apostado contra pago ao longo do tempo,
+tabela de rodadas e de jogadores, movimento por tipo de lançamento no ledger, e
+um painel de integridade que confere se a contabilidade fecha. Filtros por
+intervalo de datas, granularidade (hora/dia/semana) e status da rodada.
+
+O acesso exige papel `OPERATOR` — jogador comum leva 403 em todo `/analytics`.
+Para promover uma conta:
+
+```bash
+npm run build
+npm run grant:operator -- seu@email.com
+```
+
+O papel entra no JWT, então é preciso fazer login de novo depois de promover.
+
 ## Fluxo de uma aposta
 
 ```
@@ -125,6 +145,13 @@ Tudo sob `/players`, `/wallet` e `/rounds` exige `Authorization: Bearer <token>`
 POST   /auth/register          201   cria jogador e carteira na mesma transação
 POST   /auth/login             200   { accessToken }
 
+GET    /analytics/overview     200   OPERATOR · KPIs do período
+GET    /analytics/timeseries   200   OPERATOR · ?bucket=hour|day|week
+GET    /analytics/rounds       200   OPERATOR · ?status=&limit=&offset=
+GET    /analytics/players      200   OPERATOR · ?minBets=&limit=
+GET    /analytics/ledger       200   OPERATOR · totais por tipo de lançamento
+GET    /analytics/integrity    200   OPERATOR · verificações contábeis
+
 GET    /players                200   ?active=true|false
 GET    /players/me             200
 GET    /players/:id            200 | 404
@@ -180,8 +207,8 @@ curl localhost:3001/leaderboard
 
 ```bash
 npm test           # 13 unitários, sem I/O
-npm run test:int   #  6 de integração, Postgres real
-npm run test:e2e   # 10 e2e, fluxo completo via HTTP
+npm run test:int   # 17 de integração, Postgres real
+npm run test:e2e   # 12 e2e, fluxo completo via HTTP
 ```
 
 Integração e e2e usam o banco `igaming_test`, recriado a cada execução — o banco
@@ -219,8 +246,9 @@ Coisas deixadas de fora de propósito, em ordem do que eu faria primeiro:
    placar fica defasado — o saldo continua correto, porque nunca dependeu do
    evento. A solução é gravar o evento numa tabela dentro da transação e
    publicar a partir dela.
-2. **Autorização por papel.** Qualquer jogador autenticado abre e liquida
-   rodada. Falta um `RolesGuard` e o papel de operador.
+2. **Autorização por papel nas rodadas.** O `RolesGuard` e o papel `OPERATOR`
+   existem, mas hoje só protegem `/analytics`. Abrir, fechar e liquidar rodada
+   continua liberado para qualquer jogador autenticado.
 3. **Rate limit no login.** Nada impede força bruta hoje.
 4. **Refresh token.** Só existe o access token de 1h.
 5. **DLQ na fila.** Mensagem que falha sempre volta para sempre; faltam
