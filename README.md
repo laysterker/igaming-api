@@ -72,6 +72,17 @@ npm run grant:operator -- seu@email.com
 
 O papel entra no JWT, então é preciso fazer login de novo depois de promover.
 
+## Deploy
+
+`fly.toml` na raiz configura a aplicação para Fly.io + Postgres gerenciado
+(Neon), com `release_command` rodando as migrations antes de trocar as máquinas
+e healthcheck em `/health/ready`.
+
+A conexão aceita `DATABASE_URL` além do trio `DB_HOST`/`DB_PORT`/`POSTGRES_*`, e
+`DB_SSL=true` liga TLS — obrigatório em qualquer Postgres gerenciado.
+
+Passo a passo, incluindo os comandos que exigem login: [`docs/DEPLOY.md`](docs/DEPLOY.md).
+
 ## Documentação da API
 
 `http://localhost:3000/docs` — Swagger UI gerado do próprio código; o JSON

@@ -16,6 +16,14 @@ export class EnvironmentVariables {
   LEADERBOARD_PORT: number = 3001;
 
   @IsString()
+  @IsOptional()
+  DATABASE_URL?: string;
+
+  @IsString()
+  @IsOptional()
+  DB_SSL?: string;
+
+  @IsString()
   @IsNotEmpty()
   DB_HOST: string;
 

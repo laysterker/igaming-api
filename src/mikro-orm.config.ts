@@ -3,12 +3,24 @@ import { defineConfig } from '@mikro-orm/postgresql';
 import { Migrator } from '@mikro-orm/migrations';
 import { ENTITIES } from './orm/entities';
 
+const databaseUrl = process.env.DATABASE_URL;
+const useSsl = process.env.DB_SSL === 'true';
+
+const connection = databaseUrl
+  ? { clientUrl: databaseUrl }
+  : {
+      host: process.env.DB_HOST ?? 'localhost',
+      port: Number(process.env.DB_PORT ?? 5432),
+      dbName: process.env.POSTGRES_DB ?? 'igaming',
+      user: process.env.POSTGRES_USER ?? 'igaminguser',
+      password: process.env.POSTGRES_PASSWORD ?? '',
+    };
+
 export default defineConfig({
-  host: process.env.DB_HOST ?? 'localhost',
-  port: Number(process.env.DB_PORT ?? 5432),
-  dbName: process.env.POSTGRES_DB ?? 'igaming',
-  user: process.env.POSTGRES_USER ?? 'igaminguser',
-  password: process.env.POSTGRES_PASSWORD ?? '',
+  ...connection,
+  driverOptions: useSsl
+    ? { connection: { ssl: { rejectUnauthorized: false } } }
+    : {},
   entities: ENTITIES,
   extensions: [Migrator],
   migrations: {

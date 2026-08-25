@@ -7,8 +7,12 @@ import { Wallet } from '../src/wallet/wallet.entity';
 export const TEST_DB_NAME = process.env.POSTGRES_TEST_DB ?? 'igaming_test';
 
 export async function initTestOrm(): Promise<MikroORM> {
+  const base = { ...config } as Record<string, unknown>;
+
+  delete base.clientUrl;
+
   const orm = await MikroORM.init({
-    ...config,
+    ...(base as typeof config),
     dbName: TEST_DB_NAME,
     debug: false,
     ensureDatabase: true,
