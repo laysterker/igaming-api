@@ -26,7 +26,8 @@
     "migration:down": "mikro-orm migration:down",
     "schema:fresh": "mikro-orm schema:fresh --run",
     "test:int": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config ./test/jest-int.json --runInBand",
-    "lint:check": "eslint \"{src,test}/**/*.ts\""
+    "lint:check": "eslint \"{src,test}/**/*.ts\"",
+    "grant:operator": "node dist/orm/grant-operator.js"
   },
   "dependencies": {
     "@aws-sdk/client-sns": "^3.1117.0",

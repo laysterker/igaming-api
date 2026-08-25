@@ -67,7 +67,11 @@ export class AuthService {
   }
 
   private async signToken(player: Player): Promise<string> {
-    const payload: JwtPayload = { sub: player.id, email: player.email };
+    const payload: JwtPayload = {
+      sub: player.id,
+      email: player.email,
+      role: player.role,
+    };
     return this.jwtService.signAsync(payload);
   }
 }

@@ -1,9 +1,11 @@
 import { createParamDecorator, ExecutionContext } from '@nestjs/common';
 import type { Request } from 'express';
+import { PlayerRole } from './player-role';
 
 export interface AuthenticatedUser {
   playerId: string;
   email: string;
+  role: PlayerRole;
 }
 
 type AuthenticatedRequest = Request & { user: AuthenticatedUser };

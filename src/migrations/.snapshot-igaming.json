@@ -800,6 +800,26 @@
           "collation": null,
           "enumItems": [],
           "mappedType": "string"
+        },
+        "role": {
+          "name": "role",
+          "type": "text",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": "'PLAYER'",
+          "comment": null,
+          "collation": null,
+          "enumItems": [
+            "PLAYER",
+            "OPERATOR"
+          ],
+          "mappedType": "enum"
         }
       },
       "indexes": [
@@ -824,7 +844,14 @@
           "unique": true
         }
       ],
-      "checks": [],
+      "checks": [
+        {
+          "name": "players_role_check",
+          "expression": "\"role\" in ('PLAYER', 'OPERATOR')",
+          "definition": "check (\"role\" in ('PLAYER', 'OPERATOR'))",
+          "columnName": "role"
+        }
+      ],
       "triggers": [],
       "foreignKeys": {},
       "comment": null

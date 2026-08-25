@@ -6,6 +6,7 @@ import { GameRound, RoundStatus } from '../game/game-round.entity';
 import { Bet, BetStatus } from '../game/bet.entity';
 import { LeaderboardEntry } from '../leaderboard/leaderboard-entry.entity';
 import { ProcessedEvent } from '../leaderboard/processed-event.entity';
+import { PlayerRole } from '../auth/player-role';
 
 export const PlayerSchema = defineEntity({
   class: Player,
@@ -16,6 +17,7 @@ export const PlayerSchema = defineEntity({
     passwordHash: p.string().hidden(),
     name: p.string().length(120),
     active: p.boolean().default(true),
+    role: p.enum(() => PlayerRole).default(PlayerRole.PLAYER),
     createdAt: p.datetime(),
     wallet: p.oneToOne(Wallet).mappedBy('player').nullable(),
     bets: p.oneToMany(Bet).mappedBy('player'),
