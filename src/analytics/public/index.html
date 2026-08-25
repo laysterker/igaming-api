@@ -1,0 +1,452 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>igaming-api · painel</title>
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --panel: #ffffff;
+    --border: #e2e5ea;
+    --text: #16191d;
+    --muted: #6b7280;
+    --accent: #2563eb;
+    --pos: #15803d;
+    --neg: #b91c1c;
+    --grid: #eceff3;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1216;
+      --panel: #161a20;
+      --border: #262c35;
+      --text: #e6e9ee;
+      --muted: #939ba7;
+      --accent: #60a5fa;
+      --pos: #4ade80;
+      --neg: #f87171;
+      --grid: #222831;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  header {
+    display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap;
+    padding: 18px 24px; border-bottom: 1px solid var(--border); background: var(--panel);
+  }
+  header h1 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -0.01em; }
+  header .sub { color: var(--muted); font-size: 13px; }
+  header .spacer { margin-left: auto; }
+  main { padding: 20px 24px 48px; max-width: 1280px; margin: 0 auto; }
+  section { margin-bottom: 28px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; }
+  .pad { padding: 16px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
+  label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  input, select, button {
+    font: inherit; color: var(--text); background: var(--panel);
+    border: 1px solid var(--border); border-radius: 7px; padding: 7px 10px;
+  }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 500; }
+  button:disabled { opacity: .55; cursor: default; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 12px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+  .card .k { font-size: 12px; color: var(--muted); }
+  .card .v { font-size: 22px; font-weight: 600; letter-spacing: -0.02em; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .card .h { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .pos { color: var(--pos); } .neg { color: var(--neg); }
+  .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 12px; }
+  .tablewrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 9px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+  th { font-size: 12px; color: var(--muted); font-weight: 600; }
+  tbody tr:last-child td { border-bottom: 0; }
+  code.id { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); }
+  .tag { display: inline-block; font-size: 11px; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--border); }
+  .check { display: flex; gap: 10px; align-items: flex-start; padding: 11px 0; border-bottom: 1px solid var(--border); }
+  .check:last-child { border-bottom: 0; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; margin-top: 6px; flex: none; }
+  .dot.ok { background: var(--pos); } .dot.bad { background: var(--neg); }
+  .check .d { color: var(--muted); font-size: 12px; }
+  .empty { color: var(--muted); padding: 24px; text-align: center; }
+  .err { color: var(--neg); font-size: 13px; }
+  #login { max-width: 340px; margin: 64px auto; }
+  #login .row { flex-direction: column; align-items: stretch; }
+  #login input { width: 100%; }
+  .hide { display: none !important; }
+</style>
+</head>
+<body>
+
+<div id="login" class="panel pad hide">
+  <h1 style="margin:0 0 4px;font-size:16px">igaming-api · painel</h1>
+  <p style="margin:0 0 16px;color:var(--muted);font-size:13px">Requer uma conta com papel <code>OPERATOR</code>.</p>
+  <div class="row">
+    <div><label for="email">E-mail</label><input id="email" type="email" autocomplete="username"></div>
+    <div><label for="password">Senha</label><input id="password" type="password" autocomplete="current-password"></div>
+    <button class="primary" id="loginBtn" style="margin-top:12px">Entrar</button>
+    <p id="loginErr" class="err"></p>
+  </div>
+</div>
+
+<div id="app" class="hide">
+  <header>
+    <h1>igaming-api</h1>
+    <span class="sub">painel do operador</span>
+    <div class="spacer"></div>
+    <span class="sub" id="who"></span>
+    <button id="logout">Sair</button>
+  </header>
+
+  <main>
+    <section>
+      <div class="panel pad">
+        <div class="row">
+          <div><label for="from">De</label><input id="from" type="date"></div>
+          <div><label for="to">Até</label><input id="to" type="date"></div>
+          <div>
+            <label for="bucket">Agrupar por</label>
+            <select id="bucket"><option value="hour">hora</option><option value="day" selected>dia</option><option value="week">semana</option></select>
+          </div>
+          <div>
+            <label for="status">Status da rodada</label>
+            <select id="status"><option value="">todos</option><option>OPEN</option><option>CLOSED</option><option>SETTLED</option></select>
+          </div>
+          <button class="primary" id="apply">Aplicar</button>
+          <button id="clear">Limpar</button>
+          <button id="last7">Últimos 7 dias</button>
+          <span class="err" id="err"></span>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Resumo</h2>
+      <div class="cards" id="cards"></div>
+    </section>
+
+    <section>
+      <h2>Ao longo do tempo</h2>
+      <div class="charts">
+        <div class="panel pad"><div id="chartVolume"></div></div>
+        <div class="panel pad"><div id="chartGgr"></div></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Integridade contábil</h2>
+      <div class="panel pad" id="integrity"></div>
+    </section>
+
+    <section>
+      <h2>Rodadas</h2>
+      <div class="panel tablewrap" id="rounds"></div>
+    </section>
+
+    <section>
+      <h2>Jogadores</h2>
+      <div class="panel tablewrap" id="players"></div>
+    </section>
+
+    <section>
+      <h2>Movimento no ledger</h2>
+      <div class="panel tablewrap" id="ledger"></div>
+    </section>
+  </main>
+</div>
+
+<script>
+const TOKEN_KEY = 'igaming.dashboard.token';
+const $ = (id) => document.getElementById(id);
+
+let token = null;
+try { token = localStorage.getItem(TOKEN_KEY); } catch { token = null; }
+
+const nf = new Intl.NumberFormat('pt-BR');
+const chips = (n) => nf.format(n ?? 0);
+const pct = (n) => (n * 100).toFixed(2).replace('.', ',') + '%';
+const signed = (n) => (n > 0 ? '+' : '') + chips(n);
+const cls = (n) => (n > 0 ? 'pos' : n < 0 ? 'neg' : '');
+
+function esc(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (c) => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+  ));
+}
+
+function params() {
+  const q = new URLSearchParams();
+  if ($('from').value) q.set('from', new Date($('from').value + 'T00:00:00').toISOString());
+  if ($('to').value) q.set('to', new Date($('to').value + 'T23:59:59').toISOString());
+  return q;
+}
+
+async function api(path, extra) {
+  const q = params();
+  for (const [k, v] of Object.entries(extra ?? {})) if (v !== '' && v != null) q.set(k, v);
+  const qs = q.toString();
+
+  const res = await fetch('/analytics/' + path + (qs ? '?' + qs : ''), {
+    headers: { Authorization: 'Bearer ' + token },
+  });
+
+  if (res.status === 401) { logout(); throw new Error('Sessão expirada. Entre de novo.'); }
+  if (res.status === 403) throw new Error('Sua conta não tem papel OPERATOR.');
+  if (!res.ok) throw new Error('Falha em /' + path + ' (HTTP ' + res.status + ')');
+
+  return res.json();
+}
+
+/* ---------- gráficos: SVG inline, sem biblioteca ---------- */
+
+function chart(el, title, series, opts) {
+  const W = 520, H = 200, P = { t: 26, r: 12, b: 26, l: 56 };
+  const iw = W - P.l - P.r, ih = H - P.t - P.b;
+
+  if (!series.length || series.every((s) => s.values.every((v) => v === 0))) {
+    el.innerHTML = '<h3 style="margin:0 0 6px;font-size:13px;font-weight:600">' + esc(title) +
+      '</h3><p class="empty">Sem dados no período.</p>';
+    return;
+  }
+
+  const all = series.flatMap((s) => s.values);
+  const max = Math.max(...all, 1);
+  const min = Math.min(...all, 0);
+  const span = max - min || 1;
+  const n = opts.labels.length;
+
+  const x = (i) => P.l + (n === 1 ? iw / 2 : (i / (n - 1)) * iw);
+  const y = (v) => P.t + ih - ((v - min) / span) * ih;
+
+  const ticks = [min, min + span / 2, max].map((v) =>
+    '<line x1="' + P.l + '" x2="' + (W - P.r) + '" y1="' + y(v) + '" y2="' + y(v) +
+    '" stroke="var(--grid)"/><text x="' + (P.l - 8) + '" y="' + (y(v) + 4) +
+    '" text-anchor="end" font-size="10" fill="var(--muted)">' + chips(Math.round(v)) + '</text>');
+
+  let body = '';
+
+  if (opts.type === 'bar') {
+    const bw = Math.max(2, Math.min(26, iw / n - 6));
+    body = series[0].values.map((v, i) =>
+      '<rect x="' + (x(i) - bw / 2) + '" y="' + Math.min(y(v), y(0)) +
+      '" width="' + bw + '" height="' + Math.max(1, Math.abs(y(v) - y(0))) +
+      '" rx="2" fill="' + (v >= 0 ? 'var(--pos)' : 'var(--neg)') + '"><title>' +
+      esc(opts.labels[i]) + ': ' + chips(v) + '</title></rect>').join('');
+  } else {
+    body = series.map((s) => {
+      const d = s.values.map((v, i) => (i ? 'L' : 'M') + x(i) + ' ' + y(v)).join(' ');
+      const dots = s.values.map((v, i) =>
+        '<circle cx="' + x(i) + '" cy="' + y(v) + '" r="2.5" fill="' + s.color + '"><title>' +
+        esc(s.name + ' · ' + opts.labels[i] + ': ' + chips(v)) + '</title></circle>').join('');
+      return '<path d="' + d + '" fill="none" stroke="' + s.color + '" stroke-width="2"/>' + dots;
+    }).join('');
+  }
+
+  const step = Math.ceil(n / 6);
+  const xlabels = opts.labels.map((l, i) => (i % step === 0 || i === n - 1)
+    ? '<text x="' + x(i) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="10" fill="var(--muted)">' + esc(l) + '</text>'
+    : '').join('');
+
+  const legend = opts.type === 'bar' ? '' : series.map((s) =>
+    '<span style="display:inline-flex;align-items:center;gap:5px;margin-right:12px;font-size:12px;color:var(--muted)">' +
+    '<span style="width:9px;height:9px;border-radius:2px;background:' + s.color + '"></span>' + esc(s.name) + '</span>').join('');
+
+  el.innerHTML =
+    '<h3 style="margin:0 0 2px;font-size:13px;font-weight:600">' + esc(title) + '</h3>' +
+    '<div style="margin-bottom:6px">' + legend + '</div>' +
+    '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="' + esc(title) + '">' +
+    ticks.join('') + body + xlabels + '</svg>';
+}
+
+/* ---------- render ---------- */
+
+function renderCards(o) {
+  const items = [
+    ['GGR', signed(o.ggr), 'apostado − pago', cls(o.ggr)],
+    ['Margem', pct(o.margin), 'GGR sobre o apostado', ''],
+    ['Apostado', chips(o.wagered), o.bets + ' apostas', ''],
+    ['Pago', chips(o.paidOut), o.wonBets + ' vencedoras', ''],
+    ['Taxa de acerto', pct(o.winRate), 'apostas vencedoras', ''],
+    ['Jogadores ativos', chips(o.activePlayers), 'apostaram no período', ''],
+    ['Depositado', chips(o.deposited), 'lançamentos DEPOSIT', ''],
+    ['Exposição', chips(o.walletExposure), o.wallets + ' carteiras', ''],
+  ];
+
+  $('cards').innerHTML = items.map(([k, v, h, c]) =>
+    '<div class="card"><div class="k">' + esc(k) + '</div><div class="v ' + c + '">' + esc(v) +
+    '</div><div class="h">' + esc(h) + '</div></div>').join('');
+}
+
+function bucketLabel(iso, bucket) {
+  const d = new Date(iso);
+  return bucket === 'hour'
+    ? d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit' })
+    : d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+}
+
+function renderRounds(rows) {
+  if (!rows.length) { $('rounds').innerHTML = '<p class="empty">Nenhuma rodada no período.</p>'; return; }
+
+  $('rounds').innerHTML = '<table><thead><tr>' +
+    '<th>Rodada</th><th>Status</th><th>Mult.</th><th>Resultado</th><th>Apostas</th>' +
+    '<th>Apostado</th><th>Pago</th><th>GGR</th><th>Aberta em</th></tr></thead><tbody>' +
+    rows.map((r) => '<tr>' +
+      '<td><code class="id">' + esc(r.id.slice(0, 8)) + '</code></td>' +
+      '<td><span class="tag">' + esc(r.status) + '</span></td>' +
+      '<td>' + (r.payoutMultiplierBps / 10000).toFixed(2).replace('.', ',') + '×</td>' +
+      '<td>' + esc(r.winningSelection ?? '—') + '</td>' +
+      '<td>' + chips(r.bets) + '</td>' +
+      '<td>' + chips(r.wagered) + '</td>' +
+      '<td>' + chips(r.paidOut) + '</td>' +
+      '<td class="' + cls(r.ggr) + '">' + signed(r.ggr) + '</td>' +
+      '<td>' + new Date(r.openedAt).toLocaleString('pt-BR') + '</td>' +
+    '</tr>').join('') + '</tbody></table>';
+}
+
+function renderPlayers(rows) {
+  if (!rows.length) { $('players').innerHTML = '<p class="empty">Nenhum jogador apostou no período.</p>'; return; }
+
+  $('players').innerHTML = '<table><thead><tr>' +
+    '<th>Jogador</th><th>Apostas</th><th>Apostado</th><th>Ganho</th><th>Líquido</th>' +
+    '<th>Ticket médio</th><th>Acerto</th></tr></thead><tbody>' +
+    rows.map((p) => '<tr>' +
+      '<td>' + esc(p.name) + '</td>' +
+      '<td>' + chips(p.bets) + '</td>' +
+      '<td>' + chips(p.wagered) + '</td>' +
+      '<td>' + chips(p.won) + '</td>' +
+      '<td class="' + cls(p.net) + '">' + signed(p.net) + '</td>' +
+      '<td>' + chips(p.averageBet) + '</td>' +
+      '<td>' + pct(p.winRate) + '</td>' +
+    '</tr>').join('') + '</tbody></table>';
+}
+
+function renderLedger(rows) {
+  if (!rows.length) { $('ledger').innerHTML = '<p class="empty">Nenhum lançamento no período.</p>'; return; }
+
+  $('ledger').innerHTML = '<table><thead><tr><th>Tipo</th><th>Lançamentos</th><th>Total</th></tr></thead><tbody>' +
+    rows.map((r) => '<tr><td><span class="tag">' + esc(r.type) + '</span></td><td>' +
+      chips(r.entries) + '</td><td class="' + cls(r.total) + '">' + signed(r.total) + '</td></tr>').join('') +
+    '</tbody></table>';
+}
+
+function renderIntegrity(data) {
+  $('integrity').innerHTML =
+    '<p style="margin:0 0 10px;font-weight:600" class="' + (data.healthy ? 'pos' : 'neg') + '">' +
+    (data.healthy ? 'Contabilidade fecha em todas as verificações.' : 'Há divergência — investigar antes de confiar nos números acima.') + '</p>' +
+    data.checks.map((c) =>
+      '<div class="check"><span class="dot ' + (c.failures === 0 ? 'ok' : 'bad') + '"></span><div>' +
+      '<div>' + esc(c.name) + (c.failures ? ' — <strong class="neg">' + c.failures + ' falha(s)</strong>' : '') + '</div>' +
+      '<div class="d">' + esc(c.detail) + '</div></div></div>').join('');
+}
+
+async function load() {
+  $('err').textContent = '';
+  $('apply').disabled = true;
+
+  try {
+    const bucket = $('bucket').value;
+
+    const [overview, series, rounds, players, ledger, integrity] = await Promise.all([
+      api('overview'),
+      api('timeseries', { bucket }),
+      api('rounds', { status: $('status').value, limit: 50 }),
+      api('players', { limit: 50 }),
+      api('ledger'),
+      api('integrity'),
+    ]);
+
+    renderCards(overview);
+
+    const labels = series.map((s) => bucketLabel(s.bucket, bucket));
+    chart($('chartVolume'), 'Apostado × pago', [
+      { name: 'apostado', color: 'var(--accent)', values: series.map((s) => s.wagered) },
+      { name: 'pago', color: 'var(--neg)', values: series.map((s) => s.paidOut) },
+    ], { labels, type: 'line' });
+
+    chart($('chartGgr'), 'GGR por período', [
+      { name: 'ggr', color: 'var(--pos)', values: series.map((s) => s.ggr) },
+    ], { labels, type: 'bar' });
+
+    renderIntegrity(integrity);
+    renderRounds(rounds);
+    renderPlayers(players);
+    renderLedger(ledger);
+  } catch (e) {
+    $('err').textContent = e.message;
+  } finally {
+    $('apply').disabled = false;
+  }
+}
+
+/* ---------- sessão ---------- */
+
+function show(logged) {
+  $('login').classList.toggle('hide', logged);
+  $('app').classList.toggle('hide', !logged);
+}
+
+function logout() {
+  token = null;
+  try { localStorage.removeItem(TOKEN_KEY); } catch { /* modo privado */ }
+  show(false);
+}
+
+async function login() {
+  $('loginErr').textContent = '';
+  $('loginBtn').disabled = true;
+
+  try {
+    const res = await fetch('/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: $('email').value, password: $('password').value }),
+    });
+
+    if (!res.ok) throw new Error('E-mail ou senha inválidos.');
+
+    token = (await res.json()).accessToken;
+    try { localStorage.setItem(TOKEN_KEY, token); } catch { /* modo privado */ }
+
+    start();
+  } catch (e) {
+    $('loginErr').textContent = e.message;
+  } finally {
+    $('loginBtn').disabled = false;
+  }
+}
+
+function start() {
+  let email = '';
+  try { email = JSON.parse(atob(token.split('.')[1])).email; } catch { email = ''; }
+  $('who').textContent = email;
+  show(true);
+  load();
+}
+
+$('loginBtn').addEventListener('click', login);
+$('password').addEventListener('keydown', (e) => { if (e.key === 'Enter') login(); });
+$('logout').addEventListener('click', logout);
+$('apply').addEventListener('click', load);
+$('clear').addEventListener('click', () => {
+  $('from').value = ''; $('to').value = ''; $('status').value = ''; load();
+});
+$('last7').addEventListener('click', () => {
+  const to = new Date(), from = new Date(Date.now() - 7 * 864e5);
+  $('to').value = to.toISOString().slice(0, 10);
+  $('from').value = from.toISOString().slice(0, 10);
+  load();
+});
+
+if (token) start(); else show(false);
+</script>
+</body>
+</html>
