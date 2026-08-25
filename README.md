@@ -150,6 +150,25 @@ reprocessar não duplica nada.
 resolve o ciclo de import entre entidades que se referenciam e, de quebra, deixa
 o domínio livre de dependência de infraestrutura.
 
+## Logs
+
+Log estruturado com `pino`. Em produção sai JSON de uma linha por evento, pronto
+para ingestão; em desenvolvimento passa por `pino-pretty` (que é
+`devDependency`, então não existe na imagem de runtime — o transport só é ligado
+quando `NODE_ENV !== 'production'`).
+
+Cada request ganha um **correlation id**. Se o cliente mandar `x-request-id`, ele
+é reaproveitado; senão um UUID é gerado. O id volta no header da resposta e
+aparece em toda linha de log daquele request, então dá para seguir um erro do
+cliente até o banco.
+
+`Authorization`, `cookie`, `set-cookie` e `body.password` são removidos antes de
+escrever. `/health`, `/docs` e `/dashboard` ficam fora do log de acesso — sonda
+de orquestrador batendo a cada 10s afogaria o resto.
+
+Nível pelo `LOG_LEVEL` (`trace`…`fatal`, ou `silent`). Os testes rodam em
+`silent`.
+
 ## Endpoints
 
 Tudo sob `/players`, `/wallet` e `/rounds` exige `Authorization: Bearer <token>`.
@@ -270,7 +289,8 @@ Coisas deixadas de fora de propósito, em ordem do que eu faria primeiro:
    `maxReceiveCount` e fila de mensagens mortas.
 4. **Paginação por cursor.** O extrato usa `limit/offset`, que fica caro e pode
    pular linhas sob inserção concorrente.
-5. **Observabilidade.** Sem tracing, métricas ou log estruturado.
+5. **Tracing e métricas.** O log é estruturado e correlacionado, mas não há
+   OpenTelemetry nem métricas expostas.
 
 ## Licença
 

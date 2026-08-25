@@ -5,6 +5,7 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { MikroOrmModule } from '@mikro-orm/nestjs';
 import mikroOrmConfig from './mikro-orm.config';
 import { validateEnv } from './config/env.validation';
+import { LoggingModule } from './common/logging/logging.module';
 import { HttpThrottlerGuard } from './common/guards/http-throttler.guard';
 import { HealthController } from './health.controller';
 import { AuthModule } from './auth/auth.module';
@@ -18,6 +19,7 @@ import { AnalyticsModule } from './analytics/analytics.module';
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true, validate: validateEnv }),
+    LoggingModule,
     ThrottlerModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({

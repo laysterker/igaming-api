@@ -45,6 +45,10 @@ export class EnvironmentVariables {
   @IsInt()
   BCRYPT_ROUNDS: number = 10;
 
+  @IsString()
+  @IsNotEmpty()
+  LOG_LEVEL: string = 'info';
+
   @IsInt()
   THROTTLE_TTL: number = 60_000;
 
