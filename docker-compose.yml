@@ -1,0 +1,113 @@
+services:
+  dbigaming:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-igaming}
+      POSTGRES_USER: ${POSTGRES_USER:-igaminguser}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-igamingpassword12345}
+    ports:
+      - "5433:5432"
+    volumes:
+      - Igamingvolume:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-igaminguser} -d ${POSTGRES_DB:-igaming}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  localstack:
+    image: localstack/localstack:3
+    environment:
+      SERVICES: sns,sqs
+      AWS_DEFAULT_REGION: ${AWS_REGION:-us-east-1}
+    ports:
+      - "4566:4566"
+    volumes:
+      - ./localstack/init-aws.sh:/etc/localstack/init/ready.d/init-aws.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "awslocal sqs get-queue-url --queue-name leaderboard-queue || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  migrator:
+    build:
+      context: .
+      target: runtime
+    command: ["node", "dist/orm/migrate.js"]
+    environment:
+      DB_HOST: dbigaming
+      DB_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-igaming}
+      POSTGRES_USER: ${POSTGRES_USER:-igaminguser}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-igamingpassword12345}
+    depends_on:
+      dbigaming:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build:
+      context: .
+      target: runtime
+    command: ["node", "dist/main.js"]
+    environment:
+      PORT: 3000
+      DB_HOST: dbigaming
+      DB_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-igaming}
+      POSTGRES_USER: ${POSTGRES_USER:-igaminguser}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-igamingpassword12345}
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-1h}
+      BCRYPT_ROUNDS: ${BCRYPT_ROUNDS:-10}
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+      AWS_ENDPOINT: http://localstack:4566
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-test}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-test}
+      SNS_TOPIC_ARN: ${SNS_TOPIC_ARN}
+      SQS_QUEUE_URL: http://localstack:4566/000000000000/leaderboard-queue
+    ports:
+      - "3000:3000"
+    depends_on:
+      dbigaming:
+        condition: service_healthy
+      localstack:
+        condition: service_healthy
+      migrator:
+        condition: service_completed_successfully
+
+  leaderboard:
+    build:
+      context: .
+      target: runtime
+    command: ["node", "dist/leaderboard/worker.main.js"]
+    environment:
+      LEADERBOARD_PORT: 3001
+      DB_HOST: dbigaming
+      DB_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-igaming}
+      POSTGRES_USER: ${POSTGRES_USER:-igaminguser}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-igamingpassword12345}
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-1h}
+      BCRYPT_ROUNDS: ${BCRYPT_ROUNDS:-10}
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+      AWS_ENDPOINT: http://localstack:4566
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-test}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-test}
+      SNS_TOPIC_ARN: ${SNS_TOPIC_ARN}
+      SQS_QUEUE_URL: http://localstack:4566/000000000000/leaderboard-queue
+    ports:
+      - "3001:3001"
+    depends_on:
+      dbigaming:
+        condition: service_healthy
+      localstack:
+        condition: service_healthy
+      migrator:
+        condition: service_completed_successfully
+
+volumes:
+  Igamingvolume:
