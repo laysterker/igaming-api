@@ -1,0 +1,88 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  POSTGRES_DB: igaming
+  POSTGRES_USER: igaminguser
+  POSTGRES_PASSWORD: postgres_de_teste
+  DB_HOST: localhost
+  DB_PORT: 5432
+  JWT_SECRET: segredo_de_ci_com_no_minimo_32_caracteres_para_passar_na_validacao
+  JWT_EXPIRES_IN: 1h
+  BCRYPT_ROUNDS: 4
+  AWS_REGION: us-east-1
+  AWS_ENDPOINT: http://localhost:4566
+  AWS_ACCESS_KEY_ID: test
+  AWS_SECRET_ACCESS_KEY: test
+
+jobs:
+  test:
+    name: Lint, build e testes
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: igaming
+          POSTGRES_USER: igaminguser
+          POSTGRES_PASSWORD: postgres_de_teste
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U igaminguser -d igaming"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint:check
+
+      - name: Build
+        run: npm run build
+
+      - name: Migrations
+        run: npm run migration:up
+
+      - name: Testes unitarios
+        run: npm test
+
+      - name: Testes de integracao (Postgres real, inclui race condition)
+        run: npm run test:int
+
+      - name: Testes e2e
+        run: npm run test:e2e
+
+  docker:
+    name: Build da imagem
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build da imagem de runtime
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: runtime
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
