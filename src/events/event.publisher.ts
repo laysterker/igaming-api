@@ -13,7 +13,7 @@ export class EventPublisher implements OnModuleDestroy {
     this.topicArn = config.get<string>('SNS_TOPIC_ARN');
     this.client = new SNSClient({
       region: config.getOrThrow<string>('AWS_REGION'),
-      endpoint: config.get<string>('AWS_ENDPOINT'),
+      endpoint: config.get<string>('AWS_ENDPOINT') || undefined,
       credentials: {
         accessKeyId: config.getOrThrow<string>('AWS_ACCESS_KEY_ID'),
         secretAccessKey: config.getOrThrow<string>('AWS_SECRET_ACCESS_KEY'),

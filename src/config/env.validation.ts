@@ -4,13 +4,19 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  Min,
   MinLength,
+  ValidateIf,
   validateSync,
 } from 'class-validator';
 
 export class EnvironmentVariables {
   @IsInt()
   PORT: number = 3000;
+
+  @IsInt()
+  @Min(0)
+  TRUST_PROXY_HOPS: number = 0;
 
   @IsInt()
   LEADERBOARD_PORT: number = 3001;
@@ -27,21 +33,26 @@ export class EnvironmentVariables {
   @IsOptional()
   DB_SSL_REJECT_UNAUTHORIZED?: string;
 
+  @ValidateIf((env: EnvironmentVariables) => !env.DATABASE_URL)
   @IsString()
   @IsNotEmpty()
   DB_HOST: string;
 
+  @ValidateIf((env: EnvironmentVariables) => !env.DATABASE_URL)
   @IsInt()
   DB_PORT: number;
 
+  @ValidateIf((env: EnvironmentVariables) => !env.DATABASE_URL)
   @IsString()
   @IsNotEmpty()
   POSTGRES_DB: string;
 
+  @ValidateIf((env: EnvironmentVariables) => !env.DATABASE_URL)
   @IsString()
   @IsNotEmpty()
   POSTGRES_USER: string;
 
+  @ValidateIf((env: EnvironmentVariables) => !env.DATABASE_URL)
   @IsString()
   @IsNotEmpty()
   POSTGRES_PASSWORD: string;
@@ -80,9 +91,10 @@ export class EnvironmentVariables {
   @IsNotEmpty()
   AWS_REGION: string;
 
+  // Vazio ou ausente usa o endpoint padrao da AWS; local aponta pro LocalStack.
   @IsString()
-  @IsNotEmpty()
-  AWS_ENDPOINT: string;
+  @IsOptional()
+  AWS_ENDPOINT?: string;
 
   @IsString()
   @IsNotEmpty()
