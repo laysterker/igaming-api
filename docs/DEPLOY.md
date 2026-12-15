@@ -133,3 +133,27 @@ credenciais nos secrets. Enquanto não existirem, a API funciona inteira; só o
 placar não atualiza.
 
 **LocalStack não vai para produção.** Ele existe só no `docker-compose.yml`.
+
+## Alternativa: Render (plano gratuito)
+
+O `render.yaml` na raiz descreve o serviço. Fly e Render usam o mesmo
+`Dockerfile`; o que muda é a forma de rodar as migrations: o plano gratuito do
+Render não tem `release_command`, então o `dockerCommand` roda
+`node dist/orm/migrate.js` antes de subir a API (migration que falha derruba o
+boot e o Render mantém a versão anterior).
+
+**Você roda:**
+
+1. Em <https://dashboard.render.com> escolha **New → Blueprint**, conecte o
+   repositório `igaming-api` e confirme o `render.yaml`.
+2. Quando o Render pedir `DATABASE_URL`, cole a connection string do Neon. O
+   `JWT_SECRET` é gerado pelo próprio Render.
+3. Depois do deploy, confira `https://igaming-api.onrender.com/health/ready`
+   (o nome final da URL aparece no painel).
+
+Limites do plano gratuito: o serviço dorme após ~15 min sem tráfego e a
+primeira requisição seguinte leva cerca de 1 minuto para acordar.
+
+`TRUST_PROXY_HOPS=1` vale para o Render como para o Fly. Se o rate limit de
+login parecer contar o IP errado, confira o `req.ip` nos logs antes de mudar o
+número de hops.

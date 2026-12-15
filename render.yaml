@@ -1,0 +1,43 @@
+# Blueprint do Render. Cria o web service a partir do Dockerfile.
+# Segredos (sync: false) sao pedidos no painel na primeira criacao e nunca ficam no repo.
+services:
+  - type: web
+    name: igaming-api
+    runtime: docker
+    plan: free
+    region: oregon
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    dockerCommand: sh -c "node dist/orm/migrate.js && node dist/main.js"
+    healthCheckPath: /health/ready
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DB_SSL
+        value: "true"
+      - key: LOG_LEVEL
+        value: info
+      # Render termina TLS num proxy na frente: 1 hop confiavel.
+      - key: TRUST_PROXY_HOPS
+        value: "1"
+      - key: THROTTLE_TTL
+        value: "60000"
+      - key: THROTTLE_LIMIT
+        value: "100"
+      - key: REFRESH_TOKEN_DAYS
+        value: "30"
+      - key: OUTBOX_POLL_MS
+        value: "2000"
+      - key: OUTBOX_BATCH_SIZE
+        value: "20"
+      - key: AWS_REGION
+        value: us-east-1
+      - key: AWS_ACCESS_KEY_ID
+        value: nao-usado
+      - key: AWS_SECRET_ACCESS_KEY
+        value: nao-usado
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
