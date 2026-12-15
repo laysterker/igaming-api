@@ -43,6 +43,15 @@ async function bootstrap() {
 
   app.useLogger(app.get(PinoLogger));
 
+  // Atras do proxy do Fly o socket ve o IP do proxy, nao o do cliente.
+  // Sem isto, o rate limit (que chaveia em req.ip) junta todo mundo num balde so.
+  // O numero e de hops confiaveis: 1 no Fly, 0 local. Nunca use `true`, que
+  // aceitaria qualquer X-Forwarded-For forjado pelo cliente.
+  const trustProxyHops = Number(process.env.TRUST_PROXY_HOPS ?? 0);
+  if (trustProxyHops > 0) {
+    app.set('trust proxy', trustProxyHops);
+  }
+
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,

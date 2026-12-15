@@ -31,7 +31,7 @@ export class SqsConsumer implements OnApplicationBootstrap, OnModuleDestroy {
     this.queueUrl = config.get<string>('SQS_QUEUE_URL');
     this.client = new SQSClient({
       region: config.getOrThrow<string>('AWS_REGION'),
-      endpoint: config.get<string>('AWS_ENDPOINT'),
+      endpoint: config.get<string>('AWS_ENDPOINT') || undefined,
       credentials: {
         accessKeyId: config.getOrThrow<string>('AWS_ACCESS_KEY_ID'),
         secretAccessKey: config.getOrThrow<string>('AWS_SECRET_ACCESS_KEY'),

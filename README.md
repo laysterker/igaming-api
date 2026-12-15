@@ -264,7 +264,8 @@ Nível pelo `LOG_LEVEL` (`trace`…`fatal`, ou `silent`). Os testes rodam em
 Tudo sob `/players`, `/wallet` e `/rounds` exige `Authorization: Bearer <token>`.
 Todas as rotas HTTP têm rate limit por IP e por rota (`THROTTLE_LIMIT`
 requisições a cada `THROTTLE_TTL` ms, padrão 100/min); `/auth/login` é mais
-apertado. Estouro devolve `429`.
+apertado. Estouro devolve `429`. Atrás de proxy (Fly), `TRUST_PROXY_HOPS=1`
+faz o limite contar o IP do cliente, não o do proxy.
 
 ```
 POST   /auth/register          201   cria jogador e carteira na mesma transação

@@ -15,6 +15,7 @@ ambiente.
 | `DB_SSL` | sim em Postgres gerenciado | `true` liga TLS na conexão |
 | `JWT_SECRET` | sim | mínimo 32 caracteres; o boot falha se for menor |
 | `PORT` | não | padrão 3000; o Fly injeta 8080 pelo `fly.toml` |
+| `TRUST_PROXY_HOPS` | sim atrás de proxy | `1` no Fly (já no `fly.toml`); sem isso o rate limit conta o IP do proxy |
 | `AWS_*` | sim | validadas no boot mesmo sem SNS/SQS reais |
 | `SNS_TOPIC_ARN` | não | ausente desliga o relay do outbox |
 | `SQS_QUEUE_URL` | não | ausente desliga o consumidor do worker |
@@ -56,11 +57,11 @@ fly secrets set \
   DATABASE_URL="postgres://...neon.tech/nomedobanco?sslmode=require" \
   JWT_SECRET="$(openssl rand -hex 48)" \
   AWS_REGION="us-east-1" \
-  AWS_ENDPOINT="" \
   AWS_ACCESS_KEY_ID="nao-usado" \
   AWS_SECRET_ACCESS_KEY="nao-usado"
 ```
 
+`AWS_ENDPOINT` fica de fora: vazio usa o endpoint padrão da AWS. As outras
 `AWS_*` entram porque `src/config/env.validation.ts` as exige no boot, mesmo sem
 SNS e SQS reais. Sem `SNS_TOPIC_ARN`, o relay do outbox se desliga sozinho e
 avisa no log — os eventos ficam acumulados em `outbox_messages`, não se perdem.
